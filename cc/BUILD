@@ -38,6 +38,7 @@ exports_files([
     "cc_import.bzl",
     "cc_library.bzl",
     "cc_shared_library.bzl",
+    "cc_shared_library_abi.bzl",
     "cc_static_library.bzl",
     "cc_test.bzl",
     "objc_import.bzl",
@@ -344,6 +345,12 @@ bzl_library(
     srcs = ["cc_shared_library.bzl"],
     # deps = ["//cc/private/rules_impl:cc_shared_library"],  # copybara-comment-this-out-please
     deps = ["@cc_compatibility_proxy//:proxy_bzl"],  # copybara-uncomment-this-please
+)
+
+bzl_library(
+    name = "cc_shared_library_abi",
+    srcs = ["cc_shared_library_abi.bzl"],
+    deps = ["//cc/private/rules_impl:shared_library_abi"],
 )
 
 bzl_library(

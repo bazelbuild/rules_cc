@@ -57,6 +57,15 @@ rules_cc_integration_test(
 )
 
 rules_cc_integration_test(
+    name = "cc_shared_library_abi_tests",
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": VERSION_GATE,
+    }),
+    test_script = "cc_shared_library_abi_tests.sh",
+)
+
+rules_cc_integration_test(
     name = "fission_tests",
     target_compatible_with = select({
         "@platforms//os:macos": ["@platforms//:incompatible"],
