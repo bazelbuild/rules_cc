@@ -23,6 +23,7 @@ load(":goldens/unix/random_seed.bzl", _UNIX_RANDOM_SEED = "GOLDEN")
 load(":goldens/unix/runtime_library_search_directories.bzl", _UNIX_RUNTIME_LIBRARY_SEARCH_DIRECTORIES = "GOLDEN")
 load(":goldens/unix/shared_flag.bzl", _UNIX_SHARED_FLAG = "GOLDEN")
 load(":goldens/unix/sysroot.bzl", _UNIX_SYSROOT = "GOLDEN")
+load(":goldens/unix/use_module_maps.bzl", _UNIX_USE_MODULE_MAPS = "GOLDEN")
 load(":goldens/windows/def_file_gnu.bzl", _WINDOWS_DEF_FILE_GNU = "GOLDEN")
 load(":goldens/windows/libraries_to_link.bzl", _WINDOWS_LIBRARIES_TO_LINK = "GOLDEN")
 load(":goldens/windows/thin_lto.bzl", _WINDOWS_THIN_LTO = "GOLDEN")
@@ -233,6 +234,13 @@ compare_cc_feature_implementation(
     name = "layering_check_unix_test",
     actual_implementation = "//cc/toolchains/args/layering_check",
     expected = _UNIX_LAYERING_CHECK,
+    platform = ":linux",
+)
+
+compare_cc_feature_implementation(
+    name = "use_module_maps_unix_test",
+    actual_implementation = "//cc/toolchains/args/layering_check:use_module_maps",
+    expected = _UNIX_USE_MODULE_MAPS,
     platform = ":linux",
 )
 
