@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 #
 # Copyright 2023 The Bazel Authors. All rights reserved.
 #
@@ -13,7 +13,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-set -euo pipefail
+set -eu
 
 # Find all duplicate symbols in the given static library:
 # 1. Use nm to list all global symbols in the library in POSIX format:
@@ -29,15 +29,22 @@ set -euo pipefail
 #    c++filt is applied to the duplicated symbols instead of using the -C flag
 #    of nm because it is not in POSIX and demangled names may not be unique
 #    (https://gcc.gnu.org/bugzilla/show_bug.cgi?id=35201).
-DUPLICATE_SYMBOLS=$(
-  "%{nm}" -A -g -P %{nm_extra_args} "$1" |
-  sed -E -e 's/.*\[([^][]+)\]: (.+) ([A-TX-Z]) [a-f0-9]+ [a-f0-9]+/\1: \3 \2/g' -e t -e d |
-  LC_ALL=C sort -k 3 |
-  LC_ALL=C uniq -D -f 2 |
-  "%{c++filt}")
-if [[ -n "$DUPLICATE_SYMBOLS" ]]; then
-  >&2 echo "Duplicate symbols found in $1:"
-  >&2 echo "$DUPLICATE_SYMBOLS"
+#
+# Each step writes to a file next to the output, so that set -e sees any one
+# of them fail (not every sh has pipefail) and no list of symbols has to fit
+# in a shell variable or an argument to printf, which is not a builtin in
+# OpenBSD's sh.
+SYMBOLS="$2.symbols"
+DUPLICATE_SYMBOLS="$2.duplicates"
+trap 'rm -f "$SYMBOLS" "$DUPLICATE_SYMBOLS"' EXIT
+"%{nm}" -A -g -P %{nm_extra_args} "$1" > "$SYMBOLS"
+sed -E -e 's/.*\[([^][]+)\]: (.+) ([A-TX-Z]) [a-f0-9]+ [a-f0-9]+/\1: \3 \2/g' -e t -e d \
+  < "$SYMBOLS" > "$DUPLICATE_SYMBOLS"
+LC_ALL=C sort -k 3 < "$DUPLICATE_SYMBOLS" > "$SYMBOLS"
+LC_ALL=C uniq -D -f 2 < "$SYMBOLS" > "$DUPLICATE_SYMBOLS"
+if [ -s "$DUPLICATE_SYMBOLS" ]; then
+  >&2 printf 'Duplicate symbols found in %s:\n' "$1"
+  >&2 "%{c++filt}" < "$DUPLICATE_SYMBOLS"
   exit 1
 else
   touch "$2"
