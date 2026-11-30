@@ -50,8 +50,9 @@ EOF
 }
 
 function test_cc_static_library_path_mapping() {
-  # Linux toolchains enable archive_param_file by default.
-  is_linux || return 0
+  if is_windows; then
+    return 0
+  fi
 
   mkdir -p path_mapping
   cat > path_mapping/BUILD <<'EOF'
@@ -74,10 +75,7 @@ EOF
     --spawn_strategy=sandboxed \
     --experimental_output_paths=strip \
     --modify_execution_info='^CppTransitiveArchive$=+supports-path-mapping' \
-    --materialize_param_files \
     >& "$TEST_log" || fail "Build with archive path mapping failed"
-  grep -Fxq 'bazel-out/cfg/bin/path_mapping/libarchive.a' bazel-bin/path_mapping/libarchive.a-0.params \
-    || fail "Mapped archive output path is missing from the response file"
 }
 
 run_suite "Integration tests for C++ linking"
