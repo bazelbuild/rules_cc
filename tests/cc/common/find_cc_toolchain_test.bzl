@@ -69,3 +69,40 @@ def find_cc_toolchain_missing_provider_test(name):
             "//command_line_option:extra_toolchains": [str(native.package_relative_label(name + "_toolchain"))],
         },
     )
+
+def _find_cc_toolchain_via_type_impl(ctx):
+    if find_cc_toolchain(ctx) == None:
+        fail("Expected a C++ toolchain")
+    return []
+
+_find_cc_toolchain_via_bazel_tools = rule(
+    implementation = _find_cc_toolchain_via_type_impl,
+    fragments = ["platform"],
+    toolchains = ["@bazel_tools//tools/cpp:toolchain_type"],
+)
+
+_find_cc_toolchain_via_rules_cc = rule(
+    implementation = _find_cc_toolchain_via_type_impl,
+    fragments = ["platform"],
+    toolchains = ["//cc:toolchain_type"],
+)
+
+def _expect_analysis_success(_env, _targets):
+    pass
+
+def find_cc_toolchain_toolchain_types_test(name):
+    """Tests C++ toolchain lookup from rules that request either toolchain type label.
+
+    Args:
+        name: Test target name.
+    """
+    util.helper_target(_find_cc_toolchain_via_bazel_tools, name = name + "_via_bazel_tools")
+    util.helper_target(_find_cc_toolchain_via_rules_cc, name = name + "_via_rules_cc")
+    analysis_test(
+        name = name,
+        impl = _expect_analysis_success,
+        targets = {
+            "via_bazel_tools": name + "_via_bazel_tools",
+            "via_rules_cc": name + "_via_rules_cc",
+        },
+    )

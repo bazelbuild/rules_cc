@@ -284,6 +284,7 @@ bzl_library(
         "//cc:use_cc_toolchain",
         "//cc/common:cc_info",
         "//cc/common:semantics",
+        "//cc/private:toolchain_types",
     ],
 )
 
@@ -295,6 +296,7 @@ bzl_library(
         ":function_providing_rule",
         "//cc/common:cc_helper",
         "//cc/common:semantics",
+        "//cc/private:toolchain_types",
     ],
 )
 

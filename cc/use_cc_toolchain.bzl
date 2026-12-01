@@ -53,7 +53,9 @@ https://github.com/bazelbuild/bazel/issues/7260 is flipped (and support for old
 Bazel version is not needed), it's enough to only keep the toolchain type.
 """
 
-CC_TOOLCHAIN_TYPE = Label("@bazel_tools//tools/cpp:toolchain_type")
+load("//cc/private:toolchain_types.bzl", _CC_TOOLCHAIN_TYPE = "CC_TOOLCHAIN_TYPE")
+
+CC_TOOLCHAIN_TYPE = _CC_TOOLCHAIN_TYPE
 CC_TOOLCHAIN_ATTRS = {
     # Needed for Bazel 6.x and 7.x compatibility.
     "_cc_toolchain": attr.label(default = Label("@rules_cc//cc:current_cc_toolchain")),  # copybara-uncomment-this-please
