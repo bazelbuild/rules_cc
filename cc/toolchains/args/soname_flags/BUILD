@@ -21,7 +21,12 @@ cc_feature(
 cc_args(
     name = "apple_set_install_name",
     actions = ["//cc/toolchains/actions:dynamic_library_link_actions"],
-    args = ["-Wl,-install_name,@rpath/{runtime_solib_name}"],
+    args = [
+        "-Xlinker",
+        "-install_name",
+        "-Xlinker",
+        "@rpath/{runtime_solib_name}",
+    ],
     format = {"runtime_solib_name": "//cc/toolchains/variables:runtime_solib_name"},
     requires_not_none = "//cc/toolchains/variables:runtime_solib_name",
     target_compatible_with = ["//cc/settings:apple_constraint"],
@@ -37,7 +42,12 @@ cc_feature(
 cc_args(
     name = "set_soname",
     actions = ["//cc/toolchains/actions:dynamic_library_link_actions"],
-    args = ["-Wl,-soname,{runtime_solib_name}"],
+    args = [
+        "-Xlinker",
+        "-soname",
+        "-Xlinker",
+        "{runtime_solib_name}",
+    ],
     format = {"runtime_solib_name": "//cc/toolchains/variables:runtime_solib_name"},
     requires_not_none = "//cc/toolchains/variables:runtime_solib_name",
     target_compatible_with = ["@platforms//os:linux"],
