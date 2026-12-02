@@ -33,6 +33,7 @@ load(
     _is_stamping_enabled = "is_stamping_enabled",
     _package_source_root = "package_source_root",
     _repository_exec_path = "repository_exec_path",
+    _short_hash = "short_hash",
     _should_stamp = "should_stamp",
 )
 load(":cc_info.bzl", "CcInfo")
@@ -308,7 +309,7 @@ def _dll_hash_suffix(ctx, feature_configuration, cpp_config):
                 # Note: ctx.label.workspace_name strips leading @,
                 # which is different from the native behavior.
                 string_to_hash = ctx.label.workspace_name + ctx.label.package
-                return "_%x" % hash(string_to_hash)
+                return "_" + _short_hash(string_to_hash)
     return ""
 
 def _get_linking_contexts_from_deps(deps):

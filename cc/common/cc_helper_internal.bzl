@@ -18,6 +18,7 @@ Only use those within C++ implementation. The others need to go through cc_commo
 """
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
+load("@hash63.bzl", "hash63")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/private:paths.bzl", "is_path_absolute")
 load("//cc/private:visibility.bzl", _CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES = "CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES", _PRIVATE_STARLARKIFICATION_ALLOWLIST = "PRIVATE_STARLARKIFICATION_ALLOWLIST", _check_private_api = "check_private_api", _wrap_with_check_private_api = "wrap_with_check_private_api")
@@ -31,6 +32,34 @@ CPP_SOURCE_TYPE_HEADER = "HEADER"
 CPP_SOURCE_TYPE_SOURCE = "SOURCE"
 CPP_SOURCE_TYPE_CLIF_INPUT_PROTO = "CLIF_INPUT_PROTO"
 CC_RUNTIMES_TOOLCHAIN_TYPE = Label("@bazel_tools//tools/cpp:cc_runtimes_toolchain_type")
+
+# Only digits and lowercase letters, as file names are case-insensitive on Windows (and by default on macOS).
+_BASE32_DIGITS = "0123456789abcdefghijklmnopqrstuv"
+
+def short_hash(s):
+    """Returns a short hash of a string for use in file names.
+
+    The hash consists of 8 base-32 digits, which encode 40 bits rather than the 32 bits of 8 hex digits.
+
+    Args:
+      s: The string to hash.
+
+    Returns:
+      A string of 8 digits and lowercase letters.
+    """
+    h = hash63(s)
+
+    # Unrolled, as this measured faster than a comprehension over the shifts.
+    return (
+        _BASE32_DIGITS[h & 31] +
+        _BASE32_DIGITS[(h >> 5) & 31] +
+        _BASE32_DIGITS[(h >> 10) & 31] +
+        _BASE32_DIGITS[(h >> 15) & 31] +
+        _BASE32_DIGITS[(h >> 20) & 31] +
+        _BASE32_DIGITS[(h >> 25) & 31] +
+        _BASE32_DIGITS[(h >> 30) & 31] +
+        _BASE32_DIGITS[(h >> 35) & 31]
+    )
 
 def get_cc_runtimes(ctx, is_library):
     """Returns the list of C++ runtime dependency targets for the rule.

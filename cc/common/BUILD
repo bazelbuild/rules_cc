@@ -114,6 +114,7 @@ bzl_library(
         "//cc/private:paths",
         "//cc/private:visibility",
         "@bazel_skylib//lib:paths",
+        "@hash63.bzl//:hash63",
     ],
 )
 
