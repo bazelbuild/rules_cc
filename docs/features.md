@@ -39,6 +39,30 @@ return [
 ]
 ```
 
+With the [rule-based toolchain API](toolchain_api.md), the targets under
+`@rules_cc//cc/toolchains/features` only name a feature so that other
+rules can refer to it. Apart from the
+[legacy features](#legacy-features), which a toolchain inherits, a
+feature exists in your toolchain only when you define it. To define one
+of the named features, add a `cc_feature` that overrides it and list it
+in `known_features`:
+
+```bzl
+cc_feature(
+    name = "dbg",  # Supported by the toolchain but off by default
+    overrides = "@rules_cc//cc/toolchains/features:dbg",
+)
+
+cc_toolchain(
+    known_features = [":dbg"],
+    ...
+)
+```
+
+A request for a feature that the toolchain does not define is ignored
+without an error. Flags that require that feature, for example through
+`requires_any_of`, are then never added.
+
 This is separate from if a feature is *enabled*, which either means a
 feature is defined in the toolchain _and_ automatically enabled:
 
@@ -190,8 +214,40 @@ These features are requested based on
 [`--compilation_mode`](https://bazel.build/reference/command-line-reference#flag--compilation_mode)
 and primarily useful for customizing other features in the toolchain.
 
-These features are mutually exclusive and one is always enabled. By
-default they are all disabled in a toolchain definition.
+These features are mutually exclusive and one is always requested. They
+are not among the legacy features, so the request only has an effect if
+the toolchain defines them (see
+[Toolchain features](#toolchain-features)).
+
+In a rule-based toolchain the flags for a mode can go in one of two
+places, and the place decides where they land on the command line (see
+the order documented for [`cc_toolchain`](toolchain_api.md#cc_toolchain)):
+
+- In the `args` of the `cc_feature` that overrides the mode. These come
+  after a target's `copts`, so the mode's flags win over the target's.
+- In the `args` of the `cc_toolchain`, with `requires_any_of` naming the
+  mode. These come before a target's `copts`, so the target's flags win.
+  The mode still has to be defined, with no `args` of its own:
+
+  ```bzl
+  cc_args(
+      name = "opt_compile_flags",
+      actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+      args = ["-O2"],
+      requires_any_of = ["@rules_cc//cc/toolchains/features:opt"],
+  )
+
+  cc_feature(
+      name = "opt",
+      overrides = "@rules_cc//cc/toolchains/features:opt",
+  )
+
+  cc_toolchain(
+      args = [":opt_compile_flags"],
+      known_features = [":opt"],
+      ...
+  )
+  ```
 
 ### `dead_strip`
 
@@ -213,6 +269,18 @@ A marker feature that affects linking behavior of `cc_test` targets. See
 the source for details.
 
 This feature should be off by default.
+
+### `dynamic_linking_mode` / `static_linking_mode`
+
+`cc_binary` and `cc_test` request one of these for their link, based on
+[`--dynamic_mode`](https://bazel.build/reference/command-line-reference#flag--dynamic_mode)
+and the target's `linkstatic` attribute. They are primarily useful for
+customizing other features in the toolchain, and together with
+[`static_link_cpp_runtimes`](#static_link_cpp_runtimes) they decide
+which of the toolchain's C++ runtime libraries is linked.
+
+As with the compilation mode features, the request only has an effect
+if the toolchain defines the feature.
 
 ### `exclude_private_headers_in_module_maps`
 
