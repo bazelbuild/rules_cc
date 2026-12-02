@@ -6,6 +6,7 @@ load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:util.bzl", "TestingAspectInfo", "util")
 load("//cc:cc_binary.bzl", "cc_binary")
 load("//cc:cc_library.bzl", "cc_library")
+load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/link:create_extra_link_time_library.bzl", "build_libraries", "create_extra_link_time_libraries", "create_extra_link_time_library", "merge_extra_link_time_libraries")  # buildifier: disable=bzl-visibility
 load("//tests/cc/testutil:cc_analysis_test.bzl", "cc_analysis_test")
@@ -690,6 +691,47 @@ def _test_library_in_hdrs(name):
 def _test_library_in_hdrs_impl(env, target):
     env.expect.that_target(target).failures().contains_exactly([])
 
+def _direct_headers_only_impl(ctx):
+    return [CcInfo(compilation_context = cc_common.create_compilation_context(
+        direct_public_headers = ctx.files.public_hdrs,
+        direct_private_headers = ctx.files.private_hdrs,
+        direct_textual_headers = ctx.files.textual_hdrs,
+    ))]
+
+_direct_headers_only = rule(
+    implementation = _direct_headers_only_impl,
+    attrs = {
+        "private_hdrs": attr.label_list(allow_files = True),
+        "public_hdrs": attr.label_list(allow_files = True),
+        "textual_hdrs": attr.label_list(allow_files = True),
+    },
+)
+
+def _test_create_compilation_context_headers_contain_direct_headers(name):
+    util.helper_target(
+        _direct_headers_only,
+        name = name + "/dep",
+        public_hdrs = ["public.h"],
+        private_hdrs = ["private.h"],
+        textual_hdrs = ["textual.h"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/lib",
+        srcs = ["lib.cc"],
+        deps = [name + "/dep"],
+    )
+
+    cc_analysis_test(
+        name = name,
+        impl = _test_create_compilation_context_headers_contain_direct_headers_impl,
+        target = name + "/lib",
+    )
+
+def _test_create_compilation_context_headers_contain_direct_headers_impl(env, target):
+    headers = [f.basename for f in target[CcInfo].compilation_context.headers.to_list()]
+    env.expect.that_collection(headers).contains_at_least(["public.h", "private.h", "textual.h"])
+
 def _test_alwayslink_yields_lo(name):
     util.helper_target(
         cc_library,
@@ -870,6 +912,7 @@ def cc_common_tests(name):
             _test_strip_include_prefix_for_public_headers_uses_system_include_paths,
             _test_strip_include_prefix_for_textual_headers_uses_system_include_paths,
             _test_strip_include_prefix_error_not_under_prefix,
+            _test_create_compilation_context_headers_contain_direct_headers,
         ])
     test_suite(
         name = name,
