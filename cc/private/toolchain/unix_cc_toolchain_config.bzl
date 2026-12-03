@@ -608,6 +608,7 @@ def _impl(ctx):
         ],
     )
 
+    save_temps_warning_flags = ["-Qunused-arguments"] if ctx.attr.compiler == "clang" else []
     compiler_output_flags_feature = feature(
         name = "compiler_output_flags",
         enabled = True,
@@ -631,11 +632,11 @@ def _impl(ctx):
                 ],
                 flag_groups = [
                     flag_group(
-                        flags = ["-S"],
+                        flags = ["-S"] + save_temps_warning_flags,
                         expand_if_available = "output_assembly_file",
                     ),
                     flag_group(
-                        flags = ["-E"],
+                        flags = ["-E"] + save_temps_warning_flags,
                         expand_if_available = "output_preprocess_file",
                     ),
                     flag_group(
