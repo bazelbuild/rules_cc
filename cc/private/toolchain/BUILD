@@ -140,7 +140,6 @@ bzl_library(
         ":lib_cc_configure",
         ":unix_cc_configure",
         ":windows_cc_configure",
-        "@bazel_features//:features",
     ],
 )
 
@@ -169,7 +168,6 @@ bzl_library(
         "//cc/toolchains:cc_toolchain_config_info",
         "//cc/toolchains:feature_injection",
         "@bazel_features//private:bzl_files",  # copybara-uncomment-this-please
-        "@bazel_skylib//rules:common_settings",
     ],
 )
 

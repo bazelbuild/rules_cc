@@ -132,7 +132,6 @@ cc_toolchain_config(
     coverage_link_flags = [%{coverage_link_flags}],
     supports_start_end_lib = %{supports_start_end_lib},
     extra_flags_per_feature = %{extra_flags_per_feature},
-    features = [%{toolchain_features}],
 )
 
 # Android tooling requires a default toolchain for the armeabi-v7a cpu.
