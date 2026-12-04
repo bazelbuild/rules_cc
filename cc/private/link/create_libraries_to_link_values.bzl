@@ -42,15 +42,23 @@ _VersionedLibraryInfo = provider(
     fields = ["type", "name", "path", "is_whole_archive"],
 )
 
-def add_object_files_to_link(object_files, libraries_to_link_values):
+def add_object_files_to_link(object_files, is_using_linker, libraries_to_link_values):
     """Adds object files to libraries_to_link_values.
 
     Object files are repacked into two types of LibraryToLinkValues:
         - "object_file"
         - "object_file_group" (handling tree artifacts)
 
+    The linker has to link every object file passed to it directly, including all objects in a
+    tree artifact. Toolchains wrap an "object_file_group" in --start-lib/--end-lib unless it is a
+    whole archive, which lets the linker skip objects that nothing references and fails with
+    linkers that don't support these options. Tree artifacts are thus marked as whole archives
+    when linking.
+
     Args:
         object_files: (list[File]) Object files (.o, .pic.o)
+        is_using_linker: (bool) Whether the object files are passed to the linker rather than the
+            archiver.
         libraries_to_link_values: (list[LibraryToLinkValue]) Output collecting libraries to link.
     """
     for object_file in object_files:
@@ -59,7 +67,7 @@ def add_object_files_to_link(object_files, libraries_to_link_values):
                 _ObjectFileGroupInfo(
                     type = _TYPE.OBJECT_FILE_GROUP,
                     object_files = (object_file,),
-                    is_whole_archive = False,
+                    is_whole_archive = is_using_linker,
                 ),
             )
         else:
@@ -219,9 +227,6 @@ def _add_static_library_to_link(
         if input_is_whole_archive:
             for object in objects:
                 if object.is_directory:
-                    # TODO(b/78189629): This object filegroup is expanded at action time but
-                    # wrapped with --start/--end-lib. There's currently no way to force these
-                    # objects to be linked in.
                     libraries_to_link_values.append(
                         _ObjectFileGroupInfo(
                             type = _TYPE.OBJECT_FILE_GROUP,
@@ -230,9 +235,12 @@ def _add_static_library_to_link(
                         ),
                     )
                 else:
-                    # TODO(b/78189629): These each need to be their own LibraryToLinkValue so
-                    # they're not wrapped in --start/--end-lib (which lets the linker leave out
-                    # objects with unreferenced code).
+                    # Each object file is its own LibraryToLinkValue so that toolchains that
+                    # don't check is_whole_archive don't wrap them in --start-lib/--end-lib, which
+                    # lets the linker leave out objects with unreferenced code.
+                    # TODO(b/78189629): Add all object files as a single whole archive
+                    # "object_file_group" once toolchains can be expected to check
+                    # is_whole_archive before emitting --start-lib/--end-lib.
                     libraries_to_link_values.append(
                         _NamedLibraryInfo(
                             type = _TYPE.OBJECT_FILE,
