@@ -422,6 +422,16 @@ def create_compilation_context(
         separate_pic_module = separate_pic_module,
     )
 
+    # Compile actions take their header inputs from `headers`, so it has to contain every header
+    # in HeaderInfo.
+    headers = depset(
+        (headers.to_list() if headers else []) +
+        header_info.modular_public_headers +
+        header_info.modular_private_headers +
+        header_info.textual_headers +
+        header_info.separate_module_headers,
+    )
+
     includes = _normalize_paths(includes)
     quote_includes = _normalize_paths(quote_includes)
     system_includes = _normalize_paths(system_includes)
@@ -431,7 +441,7 @@ def create_compilation_context(
     single_compilation_context = CcCompilationContextInfo(
         defines = defines if defines else depset(),
         local_defines = local_defines if local_defines else depset(),
-        headers = headers if headers else depset(),
+        headers = headers,
         # Duplication with HeaderInfo data:
         direct_headers = _cc_internal.freeze(header_info.modular_public_headers + header_info.modular_private_headers + header_info.separate_module_headers),
         direct_public_headers = header_info.modular_public_headers,
