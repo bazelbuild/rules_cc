@@ -589,7 +589,17 @@ def _impl(ctx):
                 ],
                 flag_groups = [
                     flag_group(
-                        flags = ["-c", "%{source_file}"],
+                        flag_groups = [
+                            flag_group(
+                                flags = ["-c"],
+                                expand_if_not_available = "output_assembly_file",
+                            ),
+                        ],
+                        expand_if_available = "source_file",
+                        expand_if_not_available = "output_preprocess_file",
+                    ),
+                    flag_group(
+                        flags = ["%{source_file}"],
                         expand_if_available = "source_file",
                     ),
                 ],
