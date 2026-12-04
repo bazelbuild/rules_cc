@@ -187,15 +187,13 @@ def _args_requiring_capability_valid_test(env, targets):
         expr = "capability_from_tool",
     ).ok()
 
-    # Without a tool providing the capability, it should fail.
+    # Without a tool providing the capability, the args are still valid, but never applied.
     _expect_that_toolchain(
         env,
         args = [targets.requires_supports_pic_args],
         tool_map = targets.empty_tool_map,
         expr = "capability_missing",
-    ).err().contains(
-        "It is impossible to enable %s" % targets.requires_supports_pic_args.label,
-    )
+    ).ok()
 
 def _toolchain_collects_files_test(env, targets):
     tc = env.expect.that_target(

@@ -14,6 +14,11 @@ VERSION_GATE = [] if bazel_features.cc.cc_common_is_in_rules_cc else ["@platform
 
 rules_cc_integration_test(
     name = "cc_tests",
+    env = {
+        # rules_cc only registers its own macOS toolchain before Bazel 9. Later versions use
+        # apple_support's toolchain.
+        "MACOS_USES_APPLE_SUPPORT_TOOLCHAIN": "1" if bazel_features.cc.cc_common_is_in_rules_cc else "0",
+    },
     shard_count = 4,
     test_script = "cc_tests.sh",
 )

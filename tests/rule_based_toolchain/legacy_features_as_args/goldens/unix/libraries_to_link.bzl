@@ -25,86 +25,40 @@ flag_sets {
   actions: "lto-index-for-nodeps-dynamic-library"
   actions: "objc-executable"
   flag_groups {
+    expand_if_available: "thinlto_param_file"
+    flags: "-Wl,@%{thinlto_param_file}"
+  }
+}
+flag_sets {
+  actions: "c++-link-dynamic-library"
+  actions: "c++-link-executable"
+  actions: "c++-link-nodeps-dynamic-library"
+  actions: "lto-index-for-dynamic-library"
+  actions: "lto-index-for-executable"
+  actions: "lto-index-for-nodeps-dynamic-library"
+  actions: "objc-executable"
+  flag_groups {
+    expand_if_available: "libraries_to_link"
     flag_groups {
-      expand_if_available: "thinlto_param_file"
-      flags: "-Wl,@%{thinlto_param_file}"
-    }
-    flag_groups {
-      expand_if_available: "libraries_to_link"
       flag_groups {
-        flag_groups {
-          expand_if_equal {
-            name: "libraries_to_link.type"
-            value: "object_file_group"
-          }
-          flag_groups {
-            expand_if_false: "libraries_to_link.is_whole_archive"
-            flags: "-Wl,--start-lib"
-          }
+        expand_if_equal {
+          name: "libraries_to_link.type"
+          value: "object_file_group"
         }
         flag_groups {
-          flag_groups {
-            expand_if_true: "libraries_to_link.is_whole_archive"
-            flag_groups {
-              expand_if_equal {
-                name: "libraries_to_link.type"
-                value: "static_library"
-              }
-              flags: "-Wl,-whole-archive"
-            }
-          }
-          flag_groups {
-            expand_if_equal {
-              name: "libraries_to_link.type"
-              value: "object_file_group"
-            }
-            flags: "%{libraries_to_link.object_files}"
-            iterate_over: "libraries_to_link.object_files"
-          }
-          flag_groups {
-            expand_if_equal {
-              name: "libraries_to_link.type"
-              value: "object_file"
-            }
-            flags: "%{libraries_to_link.name}"
-          }
-          flag_groups {
-            expand_if_equal {
-              name: "libraries_to_link.type"
-              value: "interface_library"
-            }
-            flags: "%{libraries_to_link.name}"
-          }
+          expand_if_false: "libraries_to_link.is_whole_archive"
+          flags: "-Wl,--start-lib"
+        }
+      }
+      flag_groups {
+        flag_groups {
+          expand_if_true: "libraries_to_link.is_whole_archive"
           flag_groups {
             expand_if_equal {
               name: "libraries_to_link.type"
               value: "static_library"
             }
-            flags: "%{libraries_to_link.name}"
-          }
-          flag_groups {
-            expand_if_equal {
-              name: "libraries_to_link.type"
-              value: "dynamic_library"
-            }
-            flags: "-l%{libraries_to_link.name}"
-          }
-          flag_groups {
-            expand_if_equal {
-              name: "libraries_to_link.type"
-              value: "versioned_dynamic_library"
-            }
-            flags: "-l:%{libraries_to_link.name}"
-          }
-          flag_groups {
-            expand_if_true: "libraries_to_link.is_whole_archive"
-            flag_groups {
-              expand_if_equal {
-                name: "libraries_to_link.type"
-                value: "static_library"
-              }
-              flags: "-Wl,-no-whole-archive"
-            }
+            flags: "-Wl,-whole-archive"
           }
         }
         flag_groups {
@@ -112,14 +66,153 @@ flag_sets {
             name: "libraries_to_link.type"
             value: "object_file_group"
           }
+          flags: "%{libraries_to_link.object_files}"
+          iterate_over: "libraries_to_link.object_files"
+        }
+        flag_groups {
+          expand_if_equal {
+            name: "libraries_to_link.type"
+            value: "object_file"
+          }
+          flags: "%{libraries_to_link.name}"
+        }
+        flag_groups {
+          expand_if_equal {
+            name: "libraries_to_link.type"
+            value: "interface_library"
+          }
+          flags: "%{libraries_to_link.name}"
+        }
+        flag_groups {
+          expand_if_equal {
+            name: "libraries_to_link.type"
+            value: "static_library"
+          }
+          flags: "%{libraries_to_link.name}"
+        }
+        flag_groups {
+          expand_if_equal {
+            name: "libraries_to_link.type"
+            value: "dynamic_library"
+          }
+          flags: "-l%{libraries_to_link.name}"
+        }
+        flag_groups {
+          expand_if_equal {
+            name: "libraries_to_link.type"
+            value: "versioned_dynamic_library"
+          }
+          flags: "-l:%{libraries_to_link.name}"
+        }
+        flag_groups {
+          expand_if_true: "libraries_to_link.is_whole_archive"
           flag_groups {
-            expand_if_false: "libraries_to_link.is_whole_archive"
-            flags: "-Wl,--end-lib"
+            expand_if_equal {
+              name: "libraries_to_link.type"
+              value: "static_library"
+            }
+            flags: "-Wl,-no-whole-archive"
           }
         }
-        iterate_over: "libraries_to_link"
       }
+      flag_groups {
+        expand_if_equal {
+          name: "libraries_to_link.type"
+          value: "object_file_group"
+        }
+        flag_groups {
+          expand_if_false: "libraries_to_link.is_whole_archive"
+          flags: "-Wl,--end-lib"
+        }
+      }
+      iterate_over: "libraries_to_link"
     }
+  }
+  with_features {
+    features: "supports_start_end_lib"
+  }
+}
+flag_sets {
+  actions: "c++-link-dynamic-library"
+  actions: "c++-link-executable"
+  actions: "c++-link-nodeps-dynamic-library"
+  actions: "lto-index-for-dynamic-library"
+  actions: "lto-index-for-executable"
+  actions: "lto-index-for-nodeps-dynamic-library"
+  actions: "objc-executable"
+  flag_groups {
+    expand_if_available: "libraries_to_link"
+    flag_groups {
+      flag_groups {
+        flag_groups {
+          expand_if_true: "libraries_to_link.is_whole_archive"
+          flag_groups {
+            expand_if_equal {
+              name: "libraries_to_link.type"
+              value: "static_library"
+            }
+            flags: "-Wl,-whole-archive"
+          }
+        }
+        flag_groups {
+          expand_if_equal {
+            name: "libraries_to_link.type"
+            value: "object_file_group"
+          }
+          flags: "%{libraries_to_link.object_files}"
+          iterate_over: "libraries_to_link.object_files"
+        }
+        flag_groups {
+          expand_if_equal {
+            name: "libraries_to_link.type"
+            value: "object_file"
+          }
+          flags: "%{libraries_to_link.name}"
+        }
+        flag_groups {
+          expand_if_equal {
+            name: "libraries_to_link.type"
+            value: "interface_library"
+          }
+          flags: "%{libraries_to_link.name}"
+        }
+        flag_groups {
+          expand_if_equal {
+            name: "libraries_to_link.type"
+            value: "static_library"
+          }
+          flags: "%{libraries_to_link.name}"
+        }
+        flag_groups {
+          expand_if_equal {
+            name: "libraries_to_link.type"
+            value: "dynamic_library"
+          }
+          flags: "-l%{libraries_to_link.name}"
+        }
+        flag_groups {
+          expand_if_equal {
+            name: "libraries_to_link.type"
+            value: "versioned_dynamic_library"
+          }
+          flags: "-l:%{libraries_to_link.name}"
+        }
+        flag_groups {
+          expand_if_true: "libraries_to_link.is_whole_archive"
+          flag_groups {
+            expand_if_equal {
+              name: "libraries_to_link.type"
+              value: "static_library"
+            }
+            flags: "-Wl,-no-whole-archive"
+          }
+        }
+      }
+      iterate_over: "libraries_to_link"
+    }
+  }
+  with_features {
+    not_features: "supports_start_end_lib"
   }
 }
 name: "libraries_to_link_test"

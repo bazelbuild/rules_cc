@@ -333,6 +333,9 @@ satisfied simultaneously.
 This is basically a [`cc_feature_set`](#cc_feature_set) that supports `none_of` expressions. This extra flexibility
 is why this rule may only be used by [`cc_args.require_any_of`](#cc_args-require_any_of).
 
+`none_of` accepts features, feature sets and [`cc_tool_capability`](#cc_tool_capability) rules,
+which makes it possible to apply arguments only when a tool lacks a capability.
+
 Example:
 ```
 load("@rules_cc//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")

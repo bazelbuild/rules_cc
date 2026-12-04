@@ -1,5 +1,7 @@
 load("//cc/toolchains:args.bzl", "cc_args")
+load("//cc/toolchains:args_list.bzl", "cc_args_list")
 load("//cc/toolchains:feature.bzl", "cc_feature")
+load("//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("//cc/toolchains:nested_args.bzl", "cc_nested_args")
 load("//cc/toolchains/args/libraries_to_link/private:library_link_args.bzl", "library_link_args")
 
@@ -12,18 +14,19 @@ cc_feature(
     visibility = ["//visibility:public"],
 )
 
-cc_args(
+cc_args_list(
     name = "libraries_to_link",
-    actions = ["//cc/toolchains/actions:link_actions"],
-    nested = [
+    args = [
         ":thinlto_param_file",
-        ":libraries_to_link_args",
+        ":libraries_to_link_with_start_end_lib",
+        ":libraries_to_link_without_start_end_lib",
     ],
     visibility = ["//visibility:public"],
 )
 
-cc_nested_args(
+cc_args(
     name = "thinlto_param_file",
+    actions = ["//cc/toolchains/actions:link_actions"],
     args = ["-Wl,@{param_file}"],
     format = {
         "param_file": "//cc/toolchains/variables:thinlto_param_file",
@@ -31,20 +34,42 @@ cc_nested_args(
     requires_not_none = "//cc/toolchains/variables:thinlto_param_file",
 )
 
-cc_nested_args(
-    name = "libraries_to_link_args",
-    nested = [":iterate_over_libraries_to_link"],
+# Object file groups are wrapped in --start-lib/--end-lib only if the linker supports these options.
+cc_args(
+    name = "libraries_to_link_with_start_end_lib",
+    actions = ["//cc/toolchains/actions:link_actions"],
+    nested = [":iterate_over_libraries_to_link_with_start_end_lib"],
+    requires_any_of = ["//cc/toolchains/capabilities:supports_start_end_lib"],
     requires_not_none = "//cc/toolchains/variables:libraries_to_link",
 )
 
+cc_args(
+    name = "libraries_to_link_without_start_end_lib",
+    actions = ["//cc/toolchains/actions:link_actions"],
+    nested = [":iterate_over_libraries_to_link"],
+    requires_any_of = [":no_start_end_lib"],
+    requires_not_none = "//cc/toolchains/variables:libraries_to_link",
+)
+
+cc_feature_constraint(
+    name = "no_start_end_lib",
+    none_of = ["//cc/toolchains/capabilities:supports_start_end_lib"],
+)
+
 cc_nested_args(
-    name = "iterate_over_libraries_to_link",
+    name = "iterate_over_libraries_to_link_with_start_end_lib",
     iterate_over = "//cc/toolchains/variables:libraries_to_link",
     nested = [
         ":optional_object_file_group_start",
         ":single_library_args",
         ":optional_object_file_group_end",
     ],
+)
+
+cc_nested_args(
+    name = "iterate_over_libraries_to_link",
+    iterate_over = "//cc/toolchains/variables:libraries_to_link",
+    nested = [":single_library_args"],
 )
 
 cc_nested_args(

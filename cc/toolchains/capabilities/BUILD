@@ -21,3 +21,9 @@ cc_tool_capability(
 cc_tool_capability(
     name = "has_configured_linker_path",
 )
+
+filegroup(
+    name = "srcs",
+    srcs = glob(["**"]),
+    visibility = ["//cc/toolchains:__pkg__"],
+)

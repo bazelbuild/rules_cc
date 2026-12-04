@@ -92,6 +92,8 @@ compare_feature_implementation(
     platform = ":linux",
 )
 
+# Unlike the legacy feature, these args only wrap object file groups in --start-lib/--end-lib if
+# the linker has the supports_start_end_lib capability.
 compare_feature_implementation(
     name = "libraries_to_link_macos_test",
     actual_implementation = "//cc/toolchains/args/libraries_to_link",

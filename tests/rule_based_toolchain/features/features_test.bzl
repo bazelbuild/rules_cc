@@ -116,6 +116,19 @@ def _feature_constraint_collects_direct_features_test(env, targets):
     constraint.all_of().contains_exactly([targets.simple.label])
     constraint.none_of().contains_exactly([targets.simple2.label])
 
+def _feature_constraint_collects_capabilities_test(env, targets):
+    constraint = env.expect.that_target(targets.capability_constraint).provider(
+        FeatureConstraintInfo,
+    )
+    constraint.all_of().contains_exactly([targets.simple.label])
+    constraint.none_of().contains_exactly([
+        Label("//cc/toolchains/capabilities:supports_start_end_lib"),
+    ])
+
+    legacy = convert_feature_constraint(constraint.actual)
+    env.expect.that_collection(legacy.features).contains_exactly(["feature_name"])
+    env.expect.that_collection(legacy.not_features).contains_exactly(["supports_start_end_lib"])
+
 def _feature_constraint_collects_transitive_features_test(env, targets):
     constraint = env.expect.that_target(targets.transitive_constraint).provider(
         FeatureConstraintInfo,
@@ -166,6 +179,7 @@ TARGETS = [
     ":args_with_dir",
     ":builtin_feature",
     ":c_compile_args",
+    ":capability_constraint",
     ":category",
     ":direct_constraint",
     ":feature_set",
@@ -190,6 +204,7 @@ TESTS = {
     "feature_collects_mutual_exclusion_test": _feature_collects_mutual_exclusion_test,
     "feature_set_collects_features_test": _feature_set_collects_features_test,
     "feature_constraint_collects_direct_features_test": _feature_constraint_collects_direct_features_test,
+    "feature_constraint_collects_capabilities_test": _feature_constraint_collects_capabilities_test,
     "feature_constraint_collects_transitive_features_test": _feature_constraint_collects_transitive_features_test,
     "external_feature_is_a_feature_test": _external_feature_is_a_feature_test,
     "feature_can_be_overridden_test": _feature_can_be_overridden_test,

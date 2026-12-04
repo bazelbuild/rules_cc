@@ -22,13 +22,21 @@ load(
     ":cc_toolchain_info.bzl",
     "FeatureConstraintInfo",
     "FeatureSetInfo",
+    "ToolCapabilityInfo",
 )
 
 def _cc_feature_constraint_impl(ctx):
     if ctx.attr.features:
         fail("Features is a reserved attribute in bazel. Use the attributes `all_of` and `none_of` for feature constraints")
     all_of = collect_provider(ctx.attr.all_of, FeatureConstraintInfo)
-    none_of = [collect_features(ctx.attr.none_of)]
+    none_of = [collect_features(
+        [target for target in ctx.attr.none_of if FeatureSetInfo in target],
+        direct = [
+            target[ToolCapabilityInfo].feature
+            for target in ctx.attr.none_of
+            if ToolCapabilityInfo in target
+        ],
+    )]
     none_of.extend([fc.none_of for fc in all_of])
     return [FeatureConstraintInfo(
         label = ctx.label,
@@ -43,7 +51,7 @@ cc_feature_constraint = rule(
             providers = [FeatureConstraintInfo],
         ),
         "none_of": attr.label_list(
-            providers = [FeatureSetInfo],
+            providers = [[FeatureSetInfo], [ToolCapabilityInfo]],
         ),
     },
     provides = [FeatureConstraintInfo],
@@ -55,6 +63,9 @@ satisfied simultaneously.
 
 This is basically a `cc_feature_set` that supports `none_of` expressions. This extra flexibility
 is why this rule may only be used by [`cc_args.require_any_of`](#cc_args-require_any_of).
+
+`none_of` accepts features, feature sets and `cc_tool_capability` rules,
+which makes it possible to apply arguments only when a tool lacks a capability.
 
 Example:
 ```

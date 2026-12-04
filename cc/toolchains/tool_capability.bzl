@@ -42,6 +42,7 @@ def _cc_tool_capability_impl(ctx):
         overridable = True,
         overrides = None,
         allowlist_include_directories = depset(),
+        allowlist_absolute_include_directories = depset(),
     )
     return [
         ToolCapabilityInfo(label = ctx.label, feature = ft),

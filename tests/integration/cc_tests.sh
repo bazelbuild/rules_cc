@@ -353,8 +353,9 @@ EOF
 }
 
 function test_cc_rule_cc_with_tree_artifacts() {
-  if is_darwin; then
-    # The default linker on Mac does not support --start-lib --end-lib which this test requires
+  if is_darwin && [[ "${MACOS_USES_APPLE_SUPPORT_TOOLCHAIN:-0}" != "1" ]]; then
+    # rules_cc's own macOS toolchain wraps tree artifacts in --start-lib/--end-lib, which the Apple
+    # linker does not support.
     echo "Skipping incompatible test on Mac"
     return 0;
   fi

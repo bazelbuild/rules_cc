@@ -81,6 +81,13 @@ util.helper_target(
 
 util.helper_target(
     cc_feature_constraint,
+    name = "capability_constraint",
+    all_of = [":simple"],
+    none_of = ["//cc/toolchains/capabilities:supports_start_end_lib"],
+)
+
+util.helper_target(
+    cc_feature_constraint,
     name = "transitive_constraint",
     all_of = [
         ":direct_constraint",

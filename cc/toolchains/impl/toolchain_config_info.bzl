@@ -74,8 +74,11 @@ def _get_known_features(features, capability_features, fail):
     return {_feature_key(feature): None for feature in capability_features + features}
 
 def _can_theoretically_be_enabled(requirement, known_features):
+    # External features, which include tool capabilities, are defined outside the toolchain's
+    # features. A requirement on a capability that none of the toolchain's tools provide is
+    # valid and never met.
     return all([
-        _feature_key(ft) in known_features
+        ft.external or _feature_key(ft) in known_features
         for ft in requirement
     ])
 

@@ -79,6 +79,7 @@ filegroup(
         "//cc/toolchains/actions:srcs",
         "//cc/toolchains/args:srcs",
         "//cc/toolchains/artifacts:srcs",
+        "//cc/toolchains/capabilities:srcs",
         "//cc/toolchains/features:srcs",
         "//cc/toolchains/impl:srcs",
         "//cc/toolchains/variables:srcs",
