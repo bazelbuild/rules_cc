@@ -659,6 +659,11 @@ def _test_nodeps_library_tree_artifact_objects_are_not_wrapped_in_start_end_lib_
     action.argv().not_contains("-Wl,--start-lib")
 
 def link_build_variables_tests(name):
+    """Creates the test suite for link build variables tests.
+
+    Args:
+        name: The name of the test suite.
+    """
     tests = [
         _test_force_pic_build_variable,
         _test_libraries_to_link_are_exported,
