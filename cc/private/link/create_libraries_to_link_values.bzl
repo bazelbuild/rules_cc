@@ -49,12 +49,6 @@ def add_object_files_to_link(object_files, is_using_linker, libraries_to_link_va
         - "object_file"
         - "object_file_group" (handling tree artifacts)
 
-    The linker has to link every object file passed to it directly, including all objects in a
-    tree artifact. Toolchains wrap an "object_file_group" in --start-lib/--end-lib unless it is a
-    whole archive, which lets the linker skip objects that nothing references and fails with
-    linkers that don't support these options. Tree artifacts are thus marked as whole archives
-    when linking.
-
     Args:
         object_files: (list[File]) Object files (.o, .pic.o)
         is_using_linker: (bool) Whether the object files are passed to the linker rather than the
@@ -67,6 +61,11 @@ def add_object_files_to_link(object_files, is_using_linker, libraries_to_link_va
                 _ObjectFileGroupInfo(
                     type = _TYPE.OBJECT_FILE_GROUP,
                     object_files = (object_file,),
+                    # The linker has to link every object file passed to it directly, including
+                    # all objects in a tree artifact. Toolchains wrap an "object_file_group" in
+                    # --start-lib/--end-lib unless it is a whole archive, which lets the linker
+                    # skip objects that nothing references and fails with linkers that don't
+                    # support these options.
                     is_whole_archive = is_using_linker,
                 ),
             )
