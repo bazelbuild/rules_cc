@@ -195,13 +195,8 @@ def toolchain_config_info(label, known_features = [], enabled_features = [], bui
         A validated ToolchainConfigInfo
     """
 
-    # Bazel applies the arguments of features in the order of this list. It
-    # must not depend on whether a feature is enabled by default, otherwise
-    # moving a feature between known_features and enabled_features would
-    # silently reorder its arguments relative to all other features.
-    # Features that are only listed in enabled_features come first: earlier
-    # versions applied all enabled features first, so this keeps the order of
-    # toolchains that list each feature in only one of the two attributes.
+    # Bazel applies the arguments of features in the order of this list. See
+    # the documentation of cc_toolchain.
     enabled_features = collect_features(enabled_features).to_list()
     known_features = collect_features(known_features).to_list()
     known_keys = {_feature_key(ft): None for ft in known_features}

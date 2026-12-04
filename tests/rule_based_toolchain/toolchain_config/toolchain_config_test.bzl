@@ -246,8 +246,6 @@ def _enabled_only_feature_order_test(env, targets):
     # Features only listed in enabled_features come before all known features.
     for expr, known_features, enabled_features, expected in [
         (
-            # This is the same order as in earlier versions of rules_cc, which
-            # applied all enabled features before all other features.
             "disjoint_lists",
             [targets.order_feature_a, targets.order_feature_c],
             [targets.order_feature_d, targets.order_feature_b],

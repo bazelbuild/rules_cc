@@ -89,9 +89,8 @@ def cc_toolchain(
     [`enabled_features`](#cc_toolchain-enabled_features) then only selects which of them are
     enabled by default and its order doesn't matter.
 
-    For backwards compatibility, features that are only listed in `enabled_features` are still
-    supported. They are applied before all features listed in `known_features`, in the order of
-    `enabled_features`.
+    Features that are only listed in `enabled_features` are applied before all features listed in
+    `known_features`, in the order of `enabled_features`.
 
     When building a `cc_toolchain` configuration, it's important to understand how `select`
     statements will be evaluated:
