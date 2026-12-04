@@ -1314,6 +1314,7 @@ def _impl(ctx):
                                     name = "libraries_to_link.type",
                                     value = "object_file_group",
                                 ),
+                                expand_if_false = "libraries_to_link.is_whole_archive",
                             ),
                         ] + libraries_to_link_common_flag_groups + [
                             flag_group(
@@ -1322,6 +1323,7 @@ def _impl(ctx):
                                     name = "libraries_to_link.type",
                                     value = "object_file_group",
                                 ),
+                                expand_if_false = "libraries_to_link.is_whole_archive",
                             ),
                         ],
                         expand_if_available = "libraries_to_link",
@@ -1335,6 +1337,9 @@ def _impl(ctx):
             # Object file groups may contain symbols that aren't referenced in the same target that
             # produces the object files and must thus not be wrapped in --start-lib/--end-lib when
             # linking a nodeps dynamic library.
+            # TODO: Remove this special case once rules_cc requires Bazel 9, where the object file
+            # groups of a nodeps dynamic library are always whole archives. Before that, Bazel
+            # creates the link variables itself.
             flag_set(
                 actions = [ACTION_NAMES.cpp_link_nodeps_dynamic_library],
                 flag_groups = [

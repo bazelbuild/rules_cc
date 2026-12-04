@@ -132,8 +132,9 @@ def finalize_link_action(
         shared_non_lto_obj_root_prefix,
         expanded_linker_artifacts,
     )
-    add_object_files_to_link(object_file_inputs, libraries_to_link_values)
-    add_object_files_to_link(linkstamp_object_file_inputs, libraries_to_link_values)
+    is_using_linker = link_type.linker_or_archiver == USE_LINKER
+    add_object_files_to_link(object_file_inputs, is_using_linker, libraries_to_link_values)
+    add_object_files_to_link(linkstamp_object_file_inputs, is_using_linker, libraries_to_link_values)
 
     # TODO(b/331164666): Remove CppHelper.getArchiveType
     use_start_end_lib = (cc_toolchain._cpp_configuration.start_end_lib() and
@@ -191,7 +192,7 @@ def finalize_link_action(
     build_variables = setup_common_linking_variables(
         cc_toolchain = cc_toolchain,
         feature_configuration = feature_configuration,
-        is_using_linker = link_type.linker_or_archiver == USE_LINKER,
+        is_using_linker = is_using_linker,
         is_linking_dynamic_library = link_type == LINK_TARGET_TYPE.DYNAMIC_LIBRARY,
         param_file = "LINKER_PARAM_FILE_PLACEHOLDER",
         must_keep_debug = must_keep_debug,
