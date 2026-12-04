@@ -5,6 +5,7 @@
 #     "@rules_cc//cc/toolchains/args/layering_check:module_maps",
 # ],
 # known_features = [
+#     "@rules_cc//cc/toolchains/args/layering_check:module_maps",
 #     "@rules_cc//cc/toolchains/args/layering_check:layering_check",
 #     "@rules_cc//cc/toolchains/args/layering_check:use_module_maps",
 # ],

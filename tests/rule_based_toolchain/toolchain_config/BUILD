@@ -233,6 +233,47 @@ util.helper_target(
     tool_map = ":tool_env_tool_map",
 )
 
+# Features with distinct names to test the order in which features are applied.
+[
+    util.helper_target(
+        cc_feature,
+        name = "order_feature_" + suffix,
+        args = [":c_compile_args"],
+        feature_name = "order_feature_" + suffix,
+    )
+    for suffix in [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+    ]
+]
+
+util.helper_target(
+    cc_feature_set,
+    name = "order_features_c_and_a",
+    all_of = [
+        ":order_feature_c",
+        ":order_feature_a",
+    ],
+)
+
+util.helper_target(
+    cc_toolchain_config,
+    name = "feature_order_toolchain_config",
+    enabled_features = [
+        ":order_feature_d",
+        ":order_feature_b",
+    ],
+    known_features = [
+        ":order_feature_a",
+        ":order_feature_b",
+        ":order_feature_c",
+    ],
+    tool_map = ":empty_tool_map",
+)
+
 cc_legacy_tool(
     name = "legacy_gcov",
     path = "/usr/bin/gcov",

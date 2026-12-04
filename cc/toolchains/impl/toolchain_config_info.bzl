@@ -170,14 +170,21 @@ def _collect_make_variables(targets, fail):
 
     return make_variables.values()
 
-def toolchain_config_info(label, known_features = [], enabled_features = [], args = [], artifact_name_patterns = [], make_variables = [], legacy_tools = [], tool_map = None, fail = fail):
+def toolchain_config_info(label, known_features = [], enabled_features = [], builtin_features = [], args = [], artifact_name_patterns = [], make_variables = [], legacy_tools = [], tool_map = None, fail = fail):
     """Generates and validates a ToolchainConfigInfo from lists of labels.
 
     Args:
         label: (Label) The label to apply to the ToolchainConfigInfo
-        known_features: (List[Target]) A list of features that can be enabled.
-        enabled_features: (List[Target]) A list of features that are enabled by
-          default. Every enabled feature is implicitly also a known feature.
+        known_features: (List[Target]) All features that can be enabled, in the
+          order in which they are applied, regardless of whether they are
+          enabled by default.
+        enabled_features: (List[Target]) The features that are enabled by
+          default. This should be a subset of known_features, in which case its
+          order doesn't matter. Features that are only listed here are applied
+          before all known features.
+        builtin_features: (List[Target]) A list of features that are always
+          known. They are ordered after all known and enabled features and
+          don't affect the order of those.
         args: (List[Target]) A list of targets providing ArgsListInfo
         artifact_name_patterns: (List[Target]) A list of targets providing ArtifactNamePatternInfo.
         make_variables: (List[Target]) A list of targets providing MakeVariableInfo.
@@ -188,12 +195,23 @@ def toolchain_config_info(label, known_features = [], enabled_features = [], arg
         A validated ToolchainConfigInfo
     """
 
-    # Later features will come after earlier features on the command-line, and
-    # thus override them. Because of this, we ensure that known_features comes
-    # *after* enabled_features, so that if we do enable them, they override the
-    # default feature flags.
-    features = collect_features(enabled_features + known_features).to_list()
+    # Bazel applies the arguments of features in the order of this list. It
+    # must not depend on whether a feature is enabled by default, otherwise
+    # moving a feature between known_features and enabled_features would
+    # silently reorder its arguments relative to all other features.
+    # Features that are only listed in enabled_features come first: earlier
+    # versions applied all enabled features first, so this keeps the order of
+    # toolchains that list each feature in only one of the two attributes.
     enabled_features = collect_features(enabled_features).to_list()
+    known_features = collect_features(known_features).to_list()
+    known_keys = {_feature_key(ft): None for ft in known_features}
+    features = [ft for ft in enabled_features if _feature_key(ft) not in known_keys] + known_features
+    feature_keys = {_feature_key(ft): None for ft in features}
+    features.extend([
+        ft
+        for ft in collect_features(builtin_features).to_list()
+        if _feature_key(ft) not in feature_keys
+    ])
 
     if tool_map == None:
         fail("tool_map is required")
