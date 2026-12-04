@@ -78,4 +78,28 @@ EOF
     >& "$TEST_log" || fail "Build with archive path mapping failed"
 }
 
+function test_dynamic_library_with_comma_in_name() {
+  if is_windows; then
+    # Windows DLLs have neither a soname nor an install name.
+    return 0
+  fi
+
+  cat > BUILD <<'EOF'
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "l,ib",
+    srcs = ["lib.cc"],
+    linkshared = True,
+)
+EOF
+  cat > lib.cc <<'EOF'
+int value() { return 42; }
+EOF
+
+  # The soname and install name contain the comma, which -Wl, would split.
+  bazel build ':l,ib' >& "$TEST_log" \
+    || fail "Build of dynamic library with comma in name failed"
+}
+
 run_suite "Integration tests for C++ linking"
