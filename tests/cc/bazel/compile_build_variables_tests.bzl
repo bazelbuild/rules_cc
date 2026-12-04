@@ -48,7 +48,7 @@ def _test_external_include_paths_variable_impl(env, target):
     pkg_repo_name = None
     for dep in deps:
         if dep.label.package == "bazel_test_includes" and dep.label.name == "bar":
-            pkg_repo_name = dep.label.workspace_name
+            pkg_repo_name = dep.label.repo_name
             break
     if not pkg_repo_name:
         fail("Could not find @cross_repo_test dependency")

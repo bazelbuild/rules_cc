@@ -284,7 +284,7 @@ def _wrap_static_library_with_alwayslink(ctx, feature_configuration, cc_toolchai
     )
 
 def _check_if_target_under_path(value, pattern):
-    if pattern.workspace_name != value.workspace_name:
+    if pattern.repo_name != value.repo_name:
         return False
     if pattern.name == "__pkg__":
         return pattern.package == value.package
@@ -527,7 +527,7 @@ def _throw_linked_but_not_exported_errors(error_libs_dict):
     fail("".join(error_builder))
 
 def _same_package_or_above(label_a, label_b):
-    if label_a.workspace_name != label_b.workspace_name:
+    if label_a.repo_name != label_b.repo_name:
         return False
     package_a_tokenized = label_a.package.split("/")
     package_b_tokenized = label_b.package.split("/")
