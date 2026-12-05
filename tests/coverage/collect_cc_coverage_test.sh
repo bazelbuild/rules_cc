@@ -57,3 +57,24 @@ printf '%s\n' \
   -object "${OBJECT_WITH_SPACE}" \
   -object "${SECOND_OBJECT}" > "${WORK_DIR}/expected.args"
 diff -u "${WORK_DIR}/expected.args" "${WORK_DIR}/llvm-cov.args"
+
+# Without any .profraw or .gcda files (e.g. a test with no C++ code) there is
+# nothing to collect, and the script must succeed even though no gcov is
+# configured: COVERAGE_GCOV_PATH is unset here, as it is without a C++
+# toolchain.
+readonly EMPTY_COVERAGE_DIR="${WORK_DIR}/empty-coverage"
+mkdir -p "${EMPTY_COVERAGE_DIR}"
+: > "${WORK_DIR}/empty-manifest.txt"
+
+env -u COVERAGE_GCOV_PATH \
+COVERAGE_DIR="${EMPTY_COVERAGE_DIR}" \
+COVERAGE_MANIFEST="${WORK_DIR}/empty-manifest.txt" \
+BAZEL_CC_COVERAGE_TOOL=GCOV \
+GENERATE_LLVM_LCOV=1 \
+  bash "${SCRIPT}"
+
+if [[ -n "$(ls -A "${EMPTY_COVERAGE_DIR}")" ]]; then
+  echo "Expected no coverage output, found:" >&2
+  ls -A "${EMPTY_COVERAGE_DIR}" >&2
+  exit 1
+fi
