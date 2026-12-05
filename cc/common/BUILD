@@ -116,6 +116,7 @@ bzl_library(
         "//cc/private:toolchain_types",
         "//cc/private:visibility",
         "@bazel_skylib//lib:paths",
+        "@hash63.bzl//:hash63",
     ],
 )
 
