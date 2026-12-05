@@ -64,7 +64,7 @@ def _prepare_include_path(repo_ctx, path):
         return path[len(repo_root):]
     return path
 
-def _get_target_libc(repository_ctx, cc, darwin, compile_opts):
+def _get_target_libc(repository_ctx, cc, compile_opts):
     """Detect the C standard library targeted by the compiler.
 
     Returns one of the canonical names used by the config_settings in
@@ -75,12 +75,9 @@ def _get_target_libc(repository_ctx, cc, darwin, compile_opts):
     Args:
         repository_ctx: The repository context.
         cc: Path of the compiler.
-        darwin: Whether the target platform is macOS.
         compile_opts: User-configured C compile flags, which may affect the
             targeted libc (e.g. via --sysroot or --target).
     """
-    if darwin:
-        return "macosx"
     libc = get_env_var(repository_ctx, "BAZEL_TARGET_LIBC", "", False)
     if libc:
         return escape_string(libc)
@@ -154,17 +151,6 @@ def _escaped_cplus_include_paths(repository_ctx):
 
 _INC_DIR_MARKER_BEGIN = "#include <...>"
 
-# OSX add " (framework directory)" at the end of line, strip it.
-_OSX_FRAMEWORK_SUFFIX = " (framework directory)"
-_OSX_FRAMEWORK_SUFFIX_LEN = len(_OSX_FRAMEWORK_SUFFIX)
-
-def _cxx_inc_convert(path):
-    """Convert path returned by cc -E xc++ in a complete path. Doesn't %-escape the path!"""
-    path = path.strip()
-    if path.endswith(_OSX_FRAMEWORK_SUFFIX):
-        path = path[:-_OSX_FRAMEWORK_SUFFIX_LEN].strip()
-    return path
-
 def _get_cxx_include_directories(repository_ctx, print_resource_dir_supported, cc, lang_flag, additional_flags = []):
     """Compute the list of C++ include directories."""
     result = repository_ctx.execute([cc, "-E", lang_flag, "-", "-v"] + additional_flags)
@@ -184,7 +170,7 @@ def _get_cxx_include_directories(repository_ctx, print_resource_dir_supported, c
         inc_dirs = result.stderr[index1 + 1:index2].strip()
 
     inc_directories = [
-        _prepare_include_path(repository_ctx, _cxx_inc_convert(p))
+        _prepare_include_path(repository_ctx, p.strip())
         for p in inc_dirs.split("\n")
     ]
 
@@ -218,9 +204,6 @@ def _is_linker_option_supported(repository_ctx, cc, force_linker_flags, option, 
     ])
     return result.stderr.find(pattern) == -1
 
-def _is_oso_prefix_supported(repository_ctx, ld):
-    return repository_ctx.execute([ld, "-v", "-oso_prefix", "."]).return_code == 0
-
 def _find_linker(repository_ctx, cc, linker, is_clang):
     """Checks if a given linker is supported by the C compiler.
 
@@ -239,9 +222,7 @@ def _find_linker(repository_ctx, cc, linker, is_clang):
         str(repository_ctx.path("tools/cpp/empty.cc")),
         "-o",
         "/dev/null",
-        # Some macOS clang versions don't fail when setting -fuse-ld=gold, adding
-        # these lines to force it to. This also means that we will not detect
-        # gold when only a very old (year 2010 and older) is present.
+        # Verify the linker supports --start-lib, which excludes very old gold.
         "-Wl,--start-lib",
         "-Wl,--end-lib",
         "-fuse-ld=" + linker,
@@ -324,14 +305,14 @@ def get_env(repository_ctx):
     else:
         return ""
 
-def _coverage_flags(repository_ctx, darwin):
+def _coverage_flags(repository_ctx):
     use_llvm_cov = "1" == get_env_var(
         repository_ctx,
         "BAZEL_USE_LLVM_NATIVE_COVERAGE",
         default = "0",
         enable_warning = False,
     )
-    if darwin or use_llvm_cov:
+    if use_llvm_cov:
         compile_flags = '"-fprofile-instr-generate",  "-fcoverage-mapping"'
         link_flags = '"-fprofile-instr-generate"'
     else:
@@ -414,7 +395,6 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
     )
 
     repository_ctx.file("tools/cpp/empty.cc", "int main() {}")
-    darwin = cpu_value.startswith("darwin")
     bsd = cpu_value == "freebsd" or cpu_value == "openbsd"
     if bsd:
         fail("FreeBSD / OpenBSD should use bsd_cc_toolchain_config.bzl")
@@ -460,28 +440,15 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
         "libtool",
         "LIBTOOL",
         overridden_tools,
-        warn = not darwin,
+        warn = True,
         silent = True,
     )
-    if darwin:
-        overridden_tools["gcc"] = "cc_wrapper.sh"
-        xcrun = repository_ctx.which("xcrun")
-        if xcrun:
-            for tool_name in ["llvm-cov", "llvm-profdata"]:
-                if overridden_tools.get(tool_name) == None:
-                    xcrun_result = repository_ctx.execute([xcrun, "--find", tool_name])
-                    if xcrun_result.return_code == 0:
-                        overridden_tools[tool_name] = xcrun_result.stdout.strip()
 
     auto_configure_warning_maybe(repository_ctx, "CC used: " + str(cc))
     tool_paths = _get_tool_paths(repository_ctx, overridden_tools)
     if libtool:
         tool_paths["libtool"] = escape_string(libtool)
     tool_paths["cpp-module-deps-scanner"] = "deps_scanner_wrapper.sh"
-
-    toolchain_features = []
-    if darwin and _is_oso_prefix_supported(repository_ctx, tool_paths["ld"]):
-        toolchain_features.append("macos_reproducible")
 
     # The parse_header tool needs to be a wrapper around the compiler as it has
     # to touch the output file.
@@ -499,19 +466,14 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
             Label("@rules_cc//cc/private/toolchain:validate_static_library.sh.tpl"),
             {
                 "%{c++filt}": escape_string(str(repository_ctx.path(tool_paths["c++filt"]))),
-                # Certain weak symbols are otherwise listed with type T in the output of nm on macOS.
-                "%{nm_extra_args}": "--no-weak" if darwin else "",
                 "%{nm}": escape_string(str(repository_ctx.path(tool_paths["nm"]))),
             },
         )
         tool_paths["validate_static_library"] = "validate_static_library.sh"
 
-    cc_wrapper_src = (
-        "@rules_cc//cc/private/toolchain:osx_cc_wrapper.sh.tpl" if darwin else "@rules_cc//cc/private/toolchain:linux_cc_wrapper.sh.tpl"
-    )
     repository_ctx.template(
         "cc_wrapper.sh",
-        Label(cc_wrapper_src),
+        Label("@rules_cc//cc/private/toolchain:linux_cc_wrapper.sh.tpl"),
         {
             "%{cc}": escape_string(str(cc)),
             "%{env}": escape_string(get_env(repository_ctx)),
@@ -582,8 +544,7 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
     if linker:
         force_linker_flags.extend(linker.flags)
 
-    # TODO: It's unclear why these flags aren't added on macOS.
-    if bin_search_flags and not darwin:
+    if bin_search_flags:
         force_linker_flags.extend(bin_search_flags)
     is_as_needed_supported = _is_linker_option_supported(
         repository_ctx,
@@ -599,10 +560,7 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
         "-Wl,--push-state",
         "--push-state",
     )
-    if darwin:
-        bazel_default_libs = ["-lc++", "-lm"]
-    else:
-        bazel_default_libs = ["-lstdc++", "-lm"]
+    bazel_default_libs = ["-lstdc++", "-lm"]
     if is_as_needed_supported and is_push_state_supported:
         # Do not link against C++ standard libraries unless they are actually
         # used.
@@ -629,7 +587,7 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
         bazel_linklibs,
         False,
     ), ":")
-    coverage_compile_flags, coverage_link_flags = _coverage_flags(repository_ctx, darwin)
+    coverage_compile_flags, coverage_link_flags = _coverage_flags(repository_ctx)
     print_resource_dir_supported = _is_compiler_option_supported(
         repository_ctx,
         cc,
@@ -666,10 +624,7 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
             cc,
             "-xc++",
             cxx_opts + no_canonical_prefixes_opt + ["-stdlib=libc++"],
-        ) +
-        # Always included in case the user has Xcode + the CLT installed, both
-        # paths can be used interchangeably
-        (["/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"] if darwin else []),
+        ),
     )
 
     generate_modulemap = is_clang
@@ -774,8 +729,6 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
                 "-z",
             ) + (
                 [
-                    "-headerpad_max_install_names",
-                ] if darwin else [
                     # Gold linker only? Can we enable this by default?
                     # "-Wl,--warn-execstack",
                     # "-Wl,--detect-odr-violations"
@@ -816,7 +769,7 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
                 ],
             ),
             "%{opt_link_flags}": get_starlark_list(
-                ["-Wl,-dead_strip"] if darwin else _add_linker_option_if_supported(
+                _add_linker_option_if_supported(
                     repository_ctx,
                     cc,
                     force_linker_flags,
@@ -831,14 +784,13 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
                 "-Wl,--start-lib",
                 "--start-lib",
             ) else "False",
-            "%{toolchain_features}": get_starlark_list(toolchain_features),
             "%{target_cpu}": escape_string(get_env_var(
                 repository_ctx,
                 "BAZEL_TARGET_CPU",
                 cpu_value,
                 False,
             )),
-            "%{target_libc}": _get_target_libc(repository_ctx, cc, darwin, all_compile_opts + conly_opts),
+            "%{target_libc}": _get_target_libc(repository_ctx, cc, all_compile_opts + conly_opts),
             "%{target_system_name}": escape_string(get_env_var(
                 repository_ctx,
                 "BAZEL_TARGET_SYSTEM",
