@@ -246,7 +246,7 @@ ToolchainConfigInfo = provider(
     # @unsorted-dict-items
     fields = {
         "label": "(Label) The label defining this provider. Place in error messages to simplify debugging",
-        "features": "(Sequence[FeatureInfo]) The features available for this toolchain",
+        "features": "(Sequence[FeatureInfo]) The features available for this toolchain, in the order in which they are applied",
         "enabled_features": "(Sequence[FeatureInfo]) The features That are enabled by default for this toolchain",
         "tool_map": "(ToolConfigInfo) A provider mapping toolchain action types to tools.",
         "args": "(Sequence[ArgsInfo]) A list of arguments to be unconditionally applied to the toolchain.",

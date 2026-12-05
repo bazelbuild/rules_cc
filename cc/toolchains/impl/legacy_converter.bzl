@@ -186,15 +186,13 @@ def convert_toolchain(toolchain):
           cc_common.create_cc_toolchain_config_info.
     """
 
-    # Ordering of arguments is important! Intended argument ordering is:
-    #   1. Arguments listed in `args`.
-    #   2. Legacy/built-in features.
-    #   3. User-defined features.
-    # While we could just attach arguments to a feature, legacy/built-in features will appear
-    # before the user-defined features if we do not bind args directly to the action configs.
-    # For that reason, there's additional logic in this function to ensure that the args are
-    # attached to the action configs directly, as that is the only way to ensure the correct
-    # ordering.
+    # Ordering of arguments is important! See the documentation of cc_toolchain for the
+    # precise order. In particular, arguments listed in `args` have to come before those of
+    # all features, including the legacy features Bazel adds before the toolchain's features.
+    # Bazel applies the flag sets of action configs before those of any feature, so the args
+    # are attached to the action configs directly, as that is the only way to ensure the
+    # correct ordering. The order of the features themselves is determined by
+    # toolchain_config_info.
     args_by_action = {}
     for action, action_args in get_args_by_action(toolchain.args.args).items():
         args = args_by_action.setdefault(action.name, struct(flag_sets = [], env_sets = []))

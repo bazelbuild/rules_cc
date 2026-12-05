@@ -67,12 +67,30 @@ def cc_toolchain(
     [configurable build attributes](https://bazel.build/docs/configurable-attributes) and
     [feature relationships](https://bazel.build/docs/cc-toolchain-config-reference#feature-relationships).
 
-    Arguments are applied to commandline invocation of tools in the following order:
+    Arguments are applied to the command line of a tool in the following order, where only
+    arguments of enabled features are applied:
 
-    1. Arguments in the order they are listed in listed in [`args`](#cc_toolchain-args).
-    2. Any legacy/built-in features that have been implicitly or explicitly enabled.
-    3. User-defined features in the order they are listed in
-       [`known_features`](#cc_toolchain-known_features).
+    1. Arguments in the order they are listed in [`args`](#cc_toolchain-args).
+    2. Unless the toolchain has a feature named `no_legacy_features`: the toolchain's features
+       named `legacy_compile_flags` and `default_compile_flags`, followed by Bazel's
+       implementations of all other [legacy features](https://github.com/bazelbuild/rules_cc/blob/main/docs/features.md#legacy-features)
+       that the toolchain doesn't define itself, except for those listed in 4.
+    3. All other features of the toolchain, in the order they are listed in
+       [`known_features`](#cc_toolchain-known_features), with each `cc_feature_set` expanded
+       in place. A feature that is listed more than once is applied at its first position.
+       Whether a feature is enabled by default doesn't affect its position.
+    4. Unless the toolchain has a feature named `no_legacy_features`: Bazel's implementations
+       of the legacy features `fully_static_link`, `user_compile_flags`, `sysroot`,
+       `unfiltered_compile_flags`, `linker_param_file`, `compiler_input_flags` and
+       `compiler_output_flags`, in this order, if the toolchain doesn't define them itself.
+
+    `known_features` should therefore list every feature of the toolchain, including those that
+    are enabled by default, in the order in which their arguments should be applied.
+    [`enabled_features`](#cc_toolchain-enabled_features) then only selects which of them are
+    enabled by default and its order doesn't matter.
+
+    Features that are only listed in `enabled_features` are applied before all features listed in
+    `known_features`, in the order of `enabled_features`.
 
     When building a `cc_toolchain` configuration, it's important to understand how `select`
     statements will be evaluated:
@@ -106,13 +124,16 @@ def cc_toolchain(
         legacy_tools: (List[Label]) A list of `cc_legacy_tool` rules that specify tools by filesystem
             path. These are used to populate the legacy `tool_paths` parameter of the toolchain
             configuration, which is required by some Bazel features (e.g. coverage).
-        known_features: (List[Label]) A list of `cc_feature` rules that this toolchain supports.
-            Whether or not these
+        known_features: (List[Label]) All `cc_feature` rules that this toolchain supports,
+            including those that are also listed in `enabled_features`, in the order in which
+            their arguments are applied. Whether or not these
             [features](https://bazel.build/docs/cc-toolchain-config-reference#features)
             are enabled may change over the course of a build. See the documentation for
             `cc_feature` for more information.
-        enabled_features: (List[Label]) A list of `cc_feature` rules whose initial state should
-            be `enabled`. Note that it is still possible for these
+        enabled_features: (List[Label]) The subset of `known_features` whose initial state
+            should be `enabled`. The order of this list doesn't matter for features that are
+            also listed in `known_features`. See above for the position of features that are
+            only listed here. Note that it is still possible for these
             [features](https://bazel.build/docs/cc-toolchain-config-reference#features)
             to be disabled over the course of a build through other mechanisms. See the
             documentation for `cc_feature` for more information.

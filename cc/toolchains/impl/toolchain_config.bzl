@@ -65,8 +65,9 @@ def cc_toolchain_config_impl_helper(ctx):
 
     toolchain_config = toolchain_config_info(
         label = ctx.label,
-        known_features = ctx.attr.known_features + [ctx.attr._builtin_features],
+        known_features = ctx.attr.known_features,
         enabled_features = ctx.attr.enabled_features,
+        builtin_features = [ctx.attr._builtin_features],
         tool_map = ctx.attr.tool_map,
         args = ctx.attr.args,
         artifact_name_patterns = ctx.attr.artifact_name_patterns,

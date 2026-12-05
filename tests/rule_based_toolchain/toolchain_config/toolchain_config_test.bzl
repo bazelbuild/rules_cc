@@ -197,6 +197,134 @@ def _args_requiring_capability_valid_test(env, targets):
         "It is impossible to enable %s" % targets.requires_supports_pic_args.label,
     )
 
+def _expect_feature_order(env, *, expr, expected, **kwargs):
+    result = toolchain_config_info(label = Label("//:toolchain"), **kwargs)
+    env.expect.that_value(
+        value = result,
+        expr = expr,
+        factory = subjects.result(subjects.ToolchainConfigInfo),
+    ).ok()
+    if result.ok:
+        env.expect.that_collection(
+            [ft.name for ft in result.ok.features],
+            expr = expr + ".features",
+        ).contains_exactly(expected).in_order()
+
+def _feature_order_ignores_enabled_state_test(env, targets):
+    # If enabled_features is a subset of known_features, the order is exactly
+    # known_features.
+    known_features = [targets.order_feature_a, targets.order_feature_b, targets.order_feature_c]
+    for expr, enabled_features in [
+        ("none_enabled", []),
+        ("last_enabled", [targets.order_feature_c]),
+        ("enabled_in_other_order", [targets.order_feature_c, targets.order_feature_a]),
+        ("all_enabled", known_features),
+    ]:
+        _expect_feature_order(
+            env,
+            expr = expr,
+            expected = ["order_feature_a", "order_feature_b", "order_feature_c"],
+            known_features = known_features,
+            enabled_features = enabled_features,
+            tool_map = targets.empty_tool_map,
+        )
+
+def _feature_order_expands_feature_sets_test(env, targets):
+    _expect_feature_order(
+        env,
+        expr = "feature_set_first",
+        expected = ["order_feature_c", "order_feature_a", "order_feature_b"],
+        known_features = [
+            targets.order_features_c_and_a,
+            targets.order_feature_b,
+            targets.order_feature_a,
+        ],
+        tool_map = targets.empty_tool_map,
+    )
+
+def _enabled_only_feature_order_test(env, targets):
+    # Features only listed in enabled_features come before all known features.
+    for expr, known_features, enabled_features, expected in [
+        (
+            "disjoint_lists",
+            [targets.order_feature_a, targets.order_feature_c],
+            [targets.order_feature_d, targets.order_feature_b],
+            ["d", "b", "a", "c"],
+        ),
+        (
+            "overlapping_lists",
+            [targets.order_feature_a, targets.order_feature_c, targets.order_feature_e],
+            [
+                targets.order_feature_e,
+                targets.order_feature_d,
+                targets.order_feature_a,
+                targets.order_feature_b,
+            ],
+            ["d", "b", "a", "c", "e"],
+        ),
+        (
+            "only_enabled",
+            [],
+            [targets.order_feature_b, targets.order_feature_a],
+            ["b", "a"],
+        ),
+    ]:
+        _expect_feature_order(
+            env,
+            expr = expr,
+            expected = ["order_feature_" + suffix for suffix in expected],
+            known_features = known_features,
+            enabled_features = enabled_features,
+            tool_map = targets.empty_tool_map,
+        )
+
+def _builtin_feature_order_test(env, targets):
+    _expect_feature_order(
+        env,
+        expr = "builtin_last",
+        expected = ["order_feature_a", "builtin_feature"],
+        known_features = [targets.order_feature_a],
+        builtin_features = [targets.builtin_feature],
+        tool_map = targets.empty_tool_map,
+    )
+
+    # A builtin feature that is enabled, but not listed in known_features, is
+    # positioned like any other feature only listed in enabled_features.
+    _expect_feature_order(
+        env,
+        expr = "enabled_builtin_feature",
+        expected = [
+            "builtin_feature",
+            "order_feature_b",
+            "order_feature_a",
+            "order_feature_c",
+        ],
+        known_features = [targets.order_feature_a, targets.order_feature_c],
+        enabled_features = [
+            targets.order_feature_a,
+            targets.builtin_feature,
+            targets.order_feature_b,
+        ],
+        builtin_features = [targets.builtin_feature],
+        tool_map = targets.empty_tool_map,
+    )
+
+def _toolchain_config_feature_order_test(env, targets):
+    tc = env.expect.that_target(
+        targets.feature_order_toolchain_config,
+    ).provider(ToolchainConfigInfo)
+    legacy = convert_toolchain(tc.actual)
+    env.expect.that_collection(
+        [(ft.name, ft.enabled) for ft in legacy.features],
+        expr = "legacy.features",
+    ).contains_exactly([
+        ("order_feature_d", True),
+        ("order_feature_a", False),
+        ("order_feature_b", True),
+        ("order_feature_c", False),
+        ("implied_by_always_enabled_env_sets", True),
+    ]).in_order()
+
 def _toolchain_collects_files_test(env, targets):
     tc = env.expect.that_target(
         targets.collects_files_toolchain_config,
@@ -369,8 +497,15 @@ TARGETS = [
     ":tool_env_tool_map",
     ":c_compile_env_args",
     ":empty_tool_map",
+    ":feature_order_toolchain_config",
     ":implies_simple_feature",
     ":legacy_gcov",
+    ":order_feature_a",
+    ":order_feature_b",
+    ":order_feature_c",
+    ":order_feature_d",
+    ":order_feature_e",
+    ":order_features_c_and_a",
     ":overrides_feature",
     ":requires_any_simple_feature",
     ":requires_all_simple_feature",
@@ -394,6 +529,11 @@ TESTS = {
     "feature_missing_requirements_invalid_test": _feature_missing_requirements_invalid_test,
     "args_missing_requirements_invalid_test": _args_missing_requirements_invalid_test,
     "args_requiring_capability_valid_test": _args_requiring_capability_valid_test,
+    "feature_order_ignores_enabled_state_test": _feature_order_ignores_enabled_state_test,
+    "feature_order_expands_feature_sets_test": _feature_order_expands_feature_sets_test,
+    "enabled_only_feature_order_test": _enabled_only_feature_order_test,
+    "builtin_feature_order_test": _builtin_feature_order_test,
+    "toolchain_config_feature_order_test": _toolchain_config_feature_order_test,
     "toolchain_collects_files_test": _toolchain_collects_files_test,
     "tool_env_wires_into_toolchain_test": _tool_env_wires_into_toolchain_test,
     "legacy_tools_produce_tool_paths_test": _legacy_tools_produce_tool_paths_test,
