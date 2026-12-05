@@ -193,3 +193,12 @@ bzl_library(
     name = "paths",
     srcs = ["paths.bzl"],
 )
+
+bzl_library(
+    name = "toolchain_types",
+    srcs = ["toolchain_types.bzl"],
+    deps = [
+        "@bazel_features//:features",
+        "@bazel_features//private:bzl_files",  # copybara-uncomment-this-please
+    ],
+)

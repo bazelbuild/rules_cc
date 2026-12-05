@@ -14,6 +14,8 @@
 
 """Semantics for Bazel cc rules"""
 
+# buildifier: disable=bzl-visibility
+load("//cc/private:toolchain_types.bzl", "CC_TOOLCHAIN_TYPE")
 load(
     ":cc_helper_internal.bzl",
     "CC_RUNTIMES_TOOLCHAIN_TYPE",
@@ -157,7 +159,7 @@ def _needs_include_validation(language):
     return language == "c++" or language == "cpp" or language == None
 
 semantics = struct(
-    toolchain = "@bazel_tools//tools/cpp:toolchain_type",
+    toolchain = str(CC_TOOLCHAIN_TYPE),
     validate = _validate,
     allowlist_attrs = {},
     ALLOWED_RULES_IN_DEPS = [

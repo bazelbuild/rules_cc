@@ -95,6 +95,7 @@ bzl_library(
     deps = [
         ":cc_helper_internal",
         # "//cc/private:layering_check_allowlists",  # copybara-comment-this-out-please
+        "//cc/private:toolchain_types",
     ],
 )
 
@@ -112,6 +113,7 @@ bzl_library(
     deps = [
         ":feature_names",
         "//cc/private:paths",
+        "//cc/private:toolchain_types",
         "//cc/private:visibility",
         "@bazel_skylib//lib:paths",
     ],
