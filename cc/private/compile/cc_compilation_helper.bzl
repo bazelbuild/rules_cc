@@ -159,7 +159,7 @@ def _compute_public_headers(
 
     module_map_headers = []
     virtual_to_original_headers_list = []
-    source_package_path = package_source_root(label.workspace_name, label.package, is_sibling_repository_layout)
+    source_package_path = package_source_root(label.repo_name, label.package, is_sibling_repository_layout)
     if shorten_virtual_includes:
         virtual_include_dir = paths.join(_VIRTUAL_INCLUDES_DIR, "%x" % hash(paths.join(source_package_path, label.name)))
     else:
@@ -203,7 +203,7 @@ def _generates_header_module(feature_configuration, public_headers, private_head
            generate_action
 
 def _header_module_artifact(actions, label, is_sibling_repository_layout, suffix, extension):
-    object_dir = paths.join(paths.join(package_source_root(label.workspace_name, label.package, is_sibling_repository_layout), "_objs"), label.name)
+    object_dir = paths.join(paths.join(package_source_root(label.repo_name, label.package, is_sibling_repository_layout), "_objs"), label.name)
     base_name = label.name.split("/")[-1]
     output_path = paths.join(object_dir, base_name + suffix + extension)
     return actions.declare_shareable_artifact(output_path)
@@ -451,7 +451,7 @@ def _init_cc_compilation_context(
     # before the genfilesFragment to preferably pick up source files. Otherwise
     # we might pick up stale generated files.
     sibling_repo_layout = config.is_sibling_repository_layout()
-    repo_name = label.workspace_name
+    repo_name = label.repo_name
     repo_path = repository_exec_path(repo_name, sibling_repo_layout)
     gen_include_dir = _include_dir(genfiles_dir, repo_path, sibling_repo_layout)
     bin_include_dir = _include_dir(binfiles_dir, repo_path, sibling_repo_layout)
