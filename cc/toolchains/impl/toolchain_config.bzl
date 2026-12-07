@@ -19,6 +19,7 @@ load(
     "ActionTypeSetInfo",
     "ArgsListInfo",
     "ArtifactNamePatternInfo",
+    "FeatureInfo",
     "FeatureSetInfo",
     "LegacyToolInfo",
     "MakeVariableInfo",
@@ -61,11 +62,23 @@ def cc_toolchain_config_impl_helper(ctx):
         toolchain_config_info and cc_toolchain_config_info providers"""
 
     if ctx.attr.features:
-        fail("Features is a reserved attribute in bazel. Did you mean 'known_features' or 'enabled_features'?")
+        fail("Use the cc_toolchain macro to specify toolchain features.")
+
+    if (ctx.attr.all_features or ctx.attr.feature_states) and (ctx.attr.enabled_features or ctx.attr.known_features):
+        fail("Use features and set_initial_feature_state together, or use known_features and enabled_features.")
+
+    feature_states = {}
+    for target, state in ctx.attr.feature_states.items():
+        if state not in ("True", "False"):
+            fail("Expected a boolean initial state for %s, got %s" % (target.label, state))
+        feature_states[target[FeatureInfo].label] = state == "True"
 
     toolchain_config = toolchain_config_info(
         label = ctx.label,
-        known_features = ctx.attr.known_features + [ctx.attr._builtin_features],
+        ordered_features = ctx.attr.all_features,
+        feature_states = feature_states,
+        builtin_features = [ctx.attr._builtin_features],
+        known_features = ctx.attr.known_features,
         enabled_features = ctx.attr.enabled_features,
         tool_map = ctx.attr.tool_map,
         args = ctx.attr.args,
@@ -124,6 +137,11 @@ CC_TOOLCHAIN_CONFIG_PUBLIC_ATTRS = {
     "target_system_name": attr.string(default = ""),
     "tool_map": attr.label(providers = [ToolConfigInfo], mandatory = True),
     "args": attr.label_list(providers = [ArgsListInfo]),
+    "has_all_features": attr.bool(),
+    "has_feature_states": attr.bool(),
+    "has_legacy_features": attr.bool(),
+    "all_features": attr.label_list(providers = [FeatureSetInfo]),
+    "feature_states": attr.label_keyed_string_dict(providers = [FeatureInfo]),
     "known_features": attr.label_list(providers = [FeatureSetInfo]),
     "enabled_features": attr.label_list(providers = [FeatureSetInfo]),
     "artifact_name_patterns": attr.label_list(providers = [ArtifactNamePatternInfo]),

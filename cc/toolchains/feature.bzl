@@ -66,9 +66,7 @@ def _cc_feature_impl(ctx):
     feature = FeatureInfo(
         label = ctx.label,
         name = name,
-        # Unused field, but leave it just in case we want to reuse it in the
-        # future.
-        enabled = False,
+        enabled = ctx.attr.initially_enabled,
         args = args,
         implies = collect_features(ctx.attr.implies),
         requires_any_of = tuple(collect_provider(
@@ -125,6 +123,9 @@ cc_feature(
 )
 ```
 """,
+        ),
+        "initially_enabled": attr.bool(
+            doc = "Whether this feature starts enabled when included in `cc_toolchain.features`. The toolchain may override this with `set_initial_feature_state`.",
         ),
         "args": attr.label_list(
             doc = """A list of `cc_args` or `cc_args_list` labels that are expanded when this feature is enabled.""",

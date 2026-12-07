@@ -170,11 +170,14 @@ def _collect_make_variables(targets, fail):
 
     return make_variables.values()
 
-def toolchain_config_info(label, known_features = [], enabled_features = [], args = [], artifact_name_patterns = [], make_variables = [], legacy_tools = [], tool_map = None, fail = fail):
+def toolchain_config_info(label, known_features = [], enabled_features = [], args = [], artifact_name_patterns = [], make_variables = [], legacy_tools = [], tool_map = None, fail = fail, *, ordered_features = [], feature_states = {}, builtin_features = []):
     """Generates and validates a ToolchainConfigInfo from lists of labels.
 
     Args:
         label: (Label) The label to apply to the ToolchainConfigInfo
+        ordered_features: (List[Target]) Features and feature sets in command-line order.
+        feature_states: (Dict[Label, bool]) Initial state overrides for individual features.
+        builtin_features: (List[Target]) Implicitly supported external features.
         known_features: (List[Target]) A list of features that can be enabled.
         enabled_features: (List[Target]) A list of features that are enabled by
           default. Every enabled feature is implicitly also a known feature.
@@ -188,12 +191,17 @@ def toolchain_config_info(label, known_features = [], enabled_features = [], arg
         A validated ToolchainConfigInfo
     """
 
-    # Later features will come after earlier features on the command-line, and
-    # thus override them. Because of this, we ensure that known_features comes
-    # *after* enabled_features, so that if we do enable them, they override the
-    # default feature flags.
-    features = collect_features(enabled_features + known_features).to_list()
-    enabled_features = collect_features(enabled_features).to_list()
+    if ordered_features or feature_states:
+        features = collect_features(ordered_features + builtin_features).to_list()
+        configurable = {ft.label: None for ft in features if not ft.external}
+        for feature_label in feature_states:
+            if feature_label not in configurable:
+                fail("set_initial_feature_state requires a cc_feature included in features, got %s" % feature_label)
+        enabled_features = [ft for ft in features if feature_states.get(ft.label, ft.enabled)]
+    else:
+        # Preserve legacy flag ordering and ignore the feature author's initial state.
+        features = collect_features(enabled_features + known_features + builtin_features).to_list()
+        enabled_features = collect_features(enabled_features).to_list()
 
     if tool_map == None:
         fail("tool_map is required")

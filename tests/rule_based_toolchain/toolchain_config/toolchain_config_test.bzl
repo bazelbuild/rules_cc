@@ -25,6 +25,7 @@ load(
     legacy_tool = "tool",
     legacy_tool_path = "tool_path",  # buildifier: disable=deprecated-function
 )
+load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
 load("//cc/toolchains:cc_toolchain_info.bzl", "ActionTypeInfo", "ToolchainConfigInfo")
 load("//cc/toolchains/impl:legacy_converter.bzl", "convert_toolchain")
@@ -76,6 +77,39 @@ def _empty_toolchain_valid_test(env, targets):
         env,
         tool_map = targets.empty_tool_map,  # tool_map is always required.
     ).ok()
+
+def toolchain_feature_overrides_test(env, target):
+    config = cc_common.configure_features(ctx = env.ctx, cc_toolchain = target[cc_common.CcToolchainInfo])
+    env.expect.that_bool(cc_common.is_enabled(feature_configuration = config, feature_name = "simple_feature")).equals(True)
+    env.expect.that_bool(cc_common.is_enabled(feature_configuration = config, feature_name = "simple_feature2")).equals(False)
+
+def _initial_feature_state_test(env, targets):
+    ordered = [targets.all_simple_features, targets.compile_feature, targets.simple_feature]
+    for states, expected in [
+        ({}, [("simple_feature", False), ("simple_feature2", True), ("compile_feature", True)]),
+        (
+            {targets.compile_feature.label: False, targets.simple_feature.label: True},
+            [("simple_feature", True), ("simple_feature2", True), ("compile_feature", False)],
+        ),
+    ]:
+        tc = _expect_that_toolchain(
+            env,
+            ordered_features = ordered,
+            feature_states = states,
+            tool_map = targets.empty_tool_map,
+        ).ok().actual
+        env.expect.that_collection([
+            (ft.name, ft.enabled)
+            for ft in convert_toolchain(tc).features
+        ]).contains_exactly(expected + [("implied_by_always_enabled_env_sets", True)]).in_order()
+
+def _unknown_initial_feature_state_test(env, targets):
+    _expect_that_toolchain(
+        env,
+        ordered_features = [targets.simple_feature],
+        feature_states = {targets.compile_feature.label: True},
+        tool_map = targets.empty_tool_map,
+    ).err().contains(str(targets.compile_feature.label))
 
 def _duplicate_feature_names_invalid_test(env, targets):
     _expect_that_toolchain(
@@ -359,6 +393,7 @@ def _rules_based_cc_toolchain_generated_config_has_same_values_test(env, targets
 TARGETS = [
     "//tests/rule_based_toolchain/actions:c_compile",
     "//tests/rule_based_toolchain/actions:cpp_compile",
+    ":all_simple_features",
     ":builtin_feature",
     ":compile_tool_map",
     ":collects_files_toolchain_config",
@@ -387,6 +422,8 @@ TARGETS = [
 
 # @unsorted-dict-items
 TESTS = {
+    "initial_feature_state_test": _initial_feature_state_test,
+    "unknown_initial_feature_state_test": _unknown_initial_feature_state_test,
     "empty_toolchain_valid_test": _empty_toolchain_valid_test,
     "missing_tool_map_invalid_test": _missing_tool_map_invalid_test,
     "duplicate_feature_names_fail_validation_test": _duplicate_feature_names_invalid_test,

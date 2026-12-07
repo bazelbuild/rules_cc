@@ -42,6 +42,8 @@ def cc_toolchain(
         artifact_name_patterns = [],
         make_variables = [],
         legacy_tools = [],
+        features = [],
+        set_initial_feature_state = {},
         known_features = [],
         enabled_features = [],
         grep_includes = None,
@@ -69,10 +71,11 @@ def cc_toolchain(
 
     Arguments are applied to commandline invocation of tools in the following order:
 
-    1. Arguments in the order they are listed in listed in [`args`](#cc_toolchain-args).
+    1. Arguments in the order they are listed in [`args`](#cc_toolchain-args).
     2. Any legacy/built-in features that have been implicitly or explicitly enabled.
-    3. User-defined features in the order they are listed in
-       [`known_features`](#cc_toolchain-known_features).
+    3. User-defined features in the order of `features`, expanding feature sets in place.
+       With the legacy attributes, `enabled_features` precedes `known_features` and the first
+       occurrence of each feature determines its position.
 
     When building a `cc_toolchain` configuration, it's important to understand how `select`
     statements will be evaluated:
@@ -106,16 +109,17 @@ def cc_toolchain(
         legacy_tools: (List[Label]) A list of `cc_legacy_tool` rules that specify tools by filesystem
             path. These are used to populate the legacy `tool_paths` parameter of the toolchain
             configuration, which is required by some Bazel features (e.g. coverage).
-        known_features: (List[Label]) A list of `cc_feature` rules that this toolchain supports.
-            Whether or not these
-            [features](https://bazel.build/docs/cc-toolchain-config-reference#features)
-            are enabled may change over the course of a build. See the documentation for
-            `cc_feature` for more information.
-        enabled_features: (List[Label]) A list of `cc_feature` rules whose initial state should
-            be `enabled`. Note that it is still possible for these
-            [features](https://bazel.build/docs/cc-toolchain-config-reference#features)
-            to be disabled over the course of a build through other mechanisms. See the
-            documentation for `cc_feature` for more information.
+        features: (List[Label]) Ordered list of `cc_feature` and `cc_feature_set` targets.
+            Each feature starts in its author's `initial_state` unless overridden below.
+            Use this in place of both `known_features` and `enabled_features`.
+        set_initial_feature_state: (Dict[Label, bool]) Override the initial state of individual
+            `cc_feature` targets included in `features`, including members of feature sets.
+            For example, `{":warnings": True}` enables warnings without changing their position.
+            Pass a dictionary literal or a dictionary computed at loading time.
+        known_features: (List[Label]) Legacy list of supported features and feature sets.
+            Only entries in `enabled_features` start enabled, regardless of `cc_feature.initial_state`.
+        enabled_features: (List[Label]) Legacy list of features and feature sets enabled by default.
+            These are implicitly supported even when omitted from `known_features`.
         grep_includes: (Label) Executable used to extract include directives from C/C++ source
             files.
         libc_top: (Label) A collection of artifacts for libc passed as inputs to compile/linking
@@ -165,6 +169,10 @@ def cc_toolchain(
             that should be applied to all rules created by this macro.
     """
 
+    # Bazel reserves the `features` attribute and only supports string values in
+    # label-keyed dictionary attributes. Keep these details inside the macro.
+    feature_states = {k: repr(bool(v)) for k, v in set_initial_feature_state.items()}
+
     cc_toolchain_visibility = kwargs.pop("visibility", default = None)
 
     for group in LEGACY_FILE_GROUPS:
@@ -196,6 +204,8 @@ def cc_toolchain(
             artifact_name_patterns = artifact_name_patterns,
             make_variables = make_variables,
             legacy_tools = legacy_tools,
+            all_features = features,
+            feature_states = feature_states,
             known_features = known_features,
             enabled_features = enabled_features,
             grep_includes = grep_includes,
@@ -222,6 +232,8 @@ def cc_toolchain(
         artifact_name_patterns = artifact_name_patterns,
         make_variables = make_variables,
         legacy_tools = legacy_tools,
+        all_features = features,
+        feature_states = feature_states,
         known_features = known_features,
         enabled_features = enabled_features,
         compiler = compiler,

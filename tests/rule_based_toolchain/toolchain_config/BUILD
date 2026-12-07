@@ -1,3 +1,4 @@
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test")
 load("@rules_testing//lib:util.bzl", "util")
 load("//cc/toolchains:args.bzl", "cc_args")
 load("//cc/toolchains:feature.bzl", "cc_feature")
@@ -11,7 +12,8 @@ load("//cc/toolchains/args:sysroot.bzl", "cc_sysroot")
 load("//cc/toolchains/impl:external_feature.bzl", "cc_external_feature")
 load("//cc/toolchains/impl:toolchain_config.bzl", "cc_legacy_file_group", "cc_toolchain_config")
 load("//tests/rule_based_toolchain:analysis_test_suite.bzl", "analysis_test_suite")
-load(":toolchain_config_test.bzl", "TARGETS", "TESTS")
+load("//tests/rule_based_toolchain:testing_rules.bzl", "expect_failure_test")
+load(":toolchain_config_test.bzl", "TARGETS", "TESTS", "toolchain_feature_overrides_test")
 
 util.helper_target(
     cc_feature_set,
@@ -137,6 +139,7 @@ util.helper_target(
     name = "compile_feature",
     args = [":compile_args"],
     feature_name = "compile_feature",
+    initially_enabled = True,
 )
 
 util.helper_target(
@@ -223,6 +226,7 @@ util.helper_target(
     name = "simple_feature2",
     args = [":c_compile_args"],
     feature_name = "simple_feature2",
+    initially_enabled = True,
     visibility = ["//tests/rule_based_toolchain:__subpackages__"],
 )
 
@@ -270,6 +274,84 @@ alias(
     name = "rules_based_cc_toolchain_generated_config",
     actual = ":_rules_based_cc_toolchain_config",
     tags = ["manual"],
+)
+
+cc_toolchain(
+    name = "feature_overrides_toolchain",
+    features = [":all_simple_features"],
+    known_features = [],  # Empty legacy attributes do not conflict with features.
+    set_initial_feature_state = {
+        ":simple_feature": True,
+        ":simple_feature2": False,
+    },
+    testonly = True,
+    tool_map = ":empty_tool_map",
+)
+
+analysis_test(
+    name = "toolchain_feature_overrides_test",
+    target = ":feature_overrides_toolchain",
+    fragments = ["cpp"],
+    impl = toolchain_feature_overrides_test,
+)
+
+cc_toolchain(
+    name = "mixed_feature_attrs",
+    features = [":simple_feature2"],
+    known_features = [":simple_feature"],
+    tags = ["manual"],
+    testonly = True,
+    tool_map = ":empty_tool_map",
+)
+
+expect_failure_test(
+    name = "mixed_feature_attrs_test",
+    failure_message = "Use features and set_initial_feature_state together, or use known_features and enabled_features.",
+    target = ":mixed_feature_attrs",
+)
+
+cc_toolchain(
+    name = "mixed_feature_states_and_enabled_features",
+    enabled_features = [":simple_feature"],
+    set_initial_feature_state = {":simple_feature": True},
+    tags = ["manual"],
+    testonly = True,
+    tool_map = ":empty_tool_map",
+)
+
+expect_failure_test(
+    name = "mixed_feature_states_and_enabled_features_test",
+    failure_message = "Use features and set_initial_feature_state together, or use known_features and enabled_features.",
+    target = ":mixed_feature_states_and_enabled_features",
+)
+
+cc_toolchain(
+    name = "missing_features",
+    set_initial_feature_state = {":simple_feature": True},
+    tags = ["manual"],
+    testonly = True,
+    tool_map = ":empty_tool_map",
+)
+
+expect_failure_test(
+    name = "missing_features_test",
+    failure_message = "set_initial_feature_state requires a cc_feature included in features",
+    target = ":missing_features",
+)
+
+cc_toolchain_config(
+    name = "invalid_state",
+    all_features = [":simple_feature"],
+    feature_states = {":simple_feature": "not_a_boolean"},
+    tags = ["manual"],
+    testonly = True,
+    tool_map = ":empty_tool_map",
+)
+
+expect_failure_test(
+    name = "invalid_state_test",
+    failure_message = "Expected a boolean initial state",
+    target = ":invalid_state",
 )
 
 analysis_test_suite(
