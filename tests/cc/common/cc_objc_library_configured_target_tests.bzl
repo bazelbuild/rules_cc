@@ -22,6 +22,9 @@ def _test_objc_data_in_runfiles(name, **kwargs):
         impl = _test_data_in_runfiles_impl,
         target = name + "_lib_with_data",
         with_action_configs = [ACTION_NAMES.objc_compile],
+        config_settings = {
+            "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:macos_arm64")),
+        },
         **kwargs
     )
 
@@ -45,6 +48,9 @@ def _test_arc_output_directories(name, **kwargs):
         impl = _test_arc_output_directories_impl,
         target = name + "_lib",
         with_action_configs = [ACTION_NAMES.objc_compile],
+        config_settings = {
+            "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:macos_arm64")),
+        },
         **kwargs
     )
 
