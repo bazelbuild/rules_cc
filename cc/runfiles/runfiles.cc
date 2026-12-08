@@ -23,16 +23,14 @@
 #include <unistd.h>
 #endif  // _WIN32
 
-#include <fstream>
+#include <stdio.h>
+
 #include <functional>
 #include <map>
-#include <sstream>
-#include <vector>
-#include <utility>
-
-#ifdef _WIN32
 #include <memory>
-#endif  // _WIN32
+#include <sstream>
+#include <utility>
+#include <vector>
 
 namespace rules_cc {
 namespace cc {
@@ -59,13 +57,89 @@ bool ends_with(const string& s, const string& suffix) {
          s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
+#ifdef _WIN32
+std::wstring StringToWide(const string& s) {
+  if (s.empty()) {
+    return std::wstring();
+  }
+  int len = ::MultiByteToWideChar(CP_ACP, 0, s.data(),
+                                  static_cast<int>(s.size()), nullptr, 0);
+  if (len <= 0) {
+    return std::wstring();
+  }
+  std::wstring result(static_cast<size_t>(len), L'\0');
+  ::MultiByteToWideChar(CP_ACP, 0, s.data(), static_cast<int>(s.size()),
+                        &result[0], len);
+  return result;
+}
+
+// Converts `path` into a normalized `\\?\` (or `\\?\UNC\`) wide path so Win32
+// file APIs bypass `MAX_PATH` regardless of host manifest or registry settings.
+std::wstring AsExtendedWindowsPath(const string& path) {
+  std::wstring w = StringToWide(path);
+  if (w.empty()) {
+    return std::wstring();
+  }
+  DWORD full_len = ::GetFullPathNameW(w.c_str(), 0, nullptr, nullptr);
+  if (full_len == 0) {
+    return std::wstring();
+  }
+  std::wstring full(static_cast<size_t>(full_len), L'\0');
+  DWORD copied = ::GetFullPathNameW(w.c_str(), full_len, &full[0], nullptr);
+  if (copied == 0 || copied >= full_len) {
+    return std::wstring();
+  }
+  full.resize(copied);
+  if (full.compare(0, 4, L"\\\\?\\") == 0 ||
+      full.compare(0, 4, L"\\\\.\\") == 0) {
+    return full;
+  }
+  if (full.compare(0, 2, L"\\\\") == 0) {
+    return L"\\\\?\\UNC\\" + full.substr(2);
+  }
+  return L"\\\\?\\" + full;
+}
+#endif  // _WIN32
+
+struct FileCloser {
+  void operator()(FILE* fp) const { fclose(fp); }
+};
+
+std::unique_ptr<FILE, FileCloser> OpenTextFile(const string& path) {
+#ifdef _WIN32
+  std::wstring wpath = AsExtendedWindowsPath(path);
+  if (wpath.empty()) {
+    return nullptr;
+  }
+  return std::unique_ptr<FILE, FileCloser>(_wfopen(wpath.c_str(), L"rt"));
+#else
+  return std::unique_ptr<FILE, FileCloser>(fopen(path.c_str(), "r"));
+#endif
+}
+
+void ReadLine(FILE* fp, string* line) {
+  line->clear();
+  char buf[4096];
+  while (fgets(buf, sizeof(buf), fp) != nullptr) {
+    line->append(buf);
+    if (!line->empty() && line->back() == '\n') {
+      line->pop_back();
+      break;
+    }
+  }
+}
+
 bool IsReadableFile(const string& path) {
-  return std::ifstream(path).is_open();
+  return OpenTextFile(path) != nullptr;
 }
 
 bool IsDirectory(const string& path) {
 #ifdef _WIN32
-  DWORD attrs = GetFileAttributesA(path.c_str());
+  std::wstring wpath = AsExtendedWindowsPath(path);
+  if (wpath.empty()) {
+    return false;
+  }
+  DWORD attrs = ::GetFileAttributesW(wpath.c_str());
   return (attrs != INVALID_FILE_ATTRIBUTES) &&
          (attrs & FILE_ATTRIBUTE_DIRECTORY);
 #else
@@ -272,8 +346,8 @@ namespace {
 
 bool ParseManifest(const string& path, map<string, string>* result,
                    string* error) {
-  std::ifstream stm(path);
-  if (!stm.is_open()) {
+  std::unique_ptr<FILE, FileCloser> stm = OpenTextFile(path);
+  if (!stm) {
     if (error) {
       std::ostringstream err;
       err << "ERROR: " << __FILE__ << "(" << __LINE__
@@ -283,7 +357,7 @@ bool ParseManifest(const string& path, map<string, string>* result,
     return false;
   }
   string line;
-  std::getline(stm, line);
+  ReadLine(stm.get(), &line);
   size_t line_count = 1;
   while (!line.empty()) {
     std::string source;
@@ -319,7 +393,7 @@ bool ParseManifest(const string& path, map<string, string>* result,
       target = line.substr(idx + 1);
     }
     (*result)[source] = target;
-    std::getline(stm, line);
+    ReadLine(stm.get(), &line);
     ++line_count;
   }
   return true;
@@ -328,12 +402,12 @@ bool ParseManifest(const string& path, map<string, string>* result,
 bool ParseRepoMapping(const string& path,
                       map<pair<string, string>, string>* result,
                       string* error) {
-  std::ifstream stm(path);
-  if (!stm.is_open()) {
+  std::unique_ptr<FILE, FileCloser> stm = OpenTextFile(path);
+  if (!stm) {
     return true;
   }
   string line;
-  std::getline(stm, line);
+  ReadLine(stm.get(), &line);
   size_t line_count = 1;
   while (!line.empty()) {
     string::size_type first_comma = line.find_first_of(',');
@@ -370,7 +444,7 @@ bool ParseRepoMapping(const string& path,
     string target = line.substr(second_comma + 1);
 
     (*result)[std::make_pair(target_apparent, source)] = target;
-    std::getline(stm, line);
+    ReadLine(stm.get(), &line);
     ++line_count;
   }
   return true;
