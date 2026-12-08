@@ -514,14 +514,42 @@ def _test_textual_hdrs_in_compilation_context(name, **kwargs):
 
 def _test_textual_hdrs_in_compilation_context_impl(env, target):
     compilation_context = cc_info_subject.from_target(env, target).compilation_context()
-    compilation_context.direct_public_headers().transform(
-        desc = "basename",
-        map_each = lambda file: file.basename,
-    ).contains_exactly(["header.h"])
-    compilation_context.direct_textual_headers().transform(
-        desc = "basename",
-        map_each = lambda file: file.basename,
-    ).contains_exactly(["textual.h"])
+    compilation_context.direct_public_headers().contains_exactly_predicates([
+        matching.file_basename_equals("header.h"),
+    ])
+    compilation_context.direct_textual_headers().contains_exactly_predicates([
+        matching.file_basename_equals("textual.h"),
+    ])
+    compilation_context.headers().contains_exactly([
+        "{package}/header.h",
+        "{package}/textual.h",
+    ])
+
+def _test_textual_hdrs_with_strip_include_prefix(name, **kwargs):
+    util.helper_target(
+        cc_import,
+        name = name + "/import_with_strip_include_prefix",
+        strip_include_prefix = "v1",
+        textual_hdrs = ["v1/textual.h"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_textual_hdrs_with_strip_include_prefix_impl,
+        target = name + "/import_with_strip_include_prefix",
+        **kwargs
+    )
+
+def _test_textual_hdrs_with_strip_include_prefix_impl(env, target):
+    compilation_context = cc_info_subject.from_target(env, target).compilation_context()
+    virtual_header = "_virtual_includes/{}/textual.h".format(target.label.name)
+    compilation_context.direct_textual_headers().contains_exactly_predicates([
+        matching.file_path_matches("*/" + virtual_header),
+        matching.file_path_matches("*/v1/textual.h"),
+    ])
+    compilation_context.headers().contains_exactly([
+        "{package}/" + virtual_header,
+        "{package}/v1/textual.h",
+    ])
 
 def cc_import_configured_target_tests(name):
     tests = [
@@ -546,6 +574,7 @@ def cc_import_configured_target_tests(name):
             _test_data_in_runfiles,
             _test_alwayslink_and_disable_whole_archive_error,
             _test_textual_hdrs_in_compilation_context,
+            _test_textual_hdrs_with_strip_include_prefix,
         ])
 
     test_suite(
