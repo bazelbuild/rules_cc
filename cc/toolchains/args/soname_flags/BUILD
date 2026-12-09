@@ -34,7 +34,11 @@ cc_args(
 
 cc_feature(
     name = "set_soname_feature",
-    args = [":set_soname"],
+    args = select({
+        "//cc/settings:apple_constraint": [":apple_set_install_name"],
+        "@platforms//os:linux": [":set_soname"],
+        "//conditions:default": [],
+    }),
     feature_name = "set_soname",  # Feature name is important and read by rules_cc
     visibility = ["//visibility:public"],
 )
