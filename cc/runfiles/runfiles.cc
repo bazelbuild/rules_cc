@@ -23,6 +23,7 @@
 #include <unistd.h>
 #endif  // _WIN32
 
+#include <errno.h>
 #include <stdio.h>
 
 #include <functional>
@@ -117,13 +118,34 @@ std::unique_ptr<FILE, FileCloser> OpenTextFile(const string& path) {
 #endif
 }
 
+string JoinPath(const string& base, const string& rel) {
+  if (starts_with(base, "\\\\?\\")) {
+    string result = base;
+    if (result.back() != '\\') {
+      result.push_back('\\');
+    }
+    for (size_t i = 0; i < rel.size(); ++i) {
+      result.push_back(rel[i] == '/' ? '\\' : rel[i]);
+    }
+    return result;
+  }
+  return base + "/" + rel;
+}
+
 void ReadLine(FILE* fp, string* line) {
   line->clear();
   char buf[4096];
-  while (fgets(buf, sizeof(buf), fp) != nullptr) {
-    line->append(buf);
-    if (!line->empty() && line->back() == '\n') {
-      line->pop_back();
+  for (;;) {
+    errno = 0;
+    if (fgets(buf, sizeof(buf), fp) != nullptr) {
+      line->append(buf);
+      if (!line->empty() && line->back() == '\n') {
+        line->pop_back();
+        break;
+      }
+    } else if (ferror(fp) && errno == EINTR) {
+      clearerr(fp);
+    } else {
       break;
     }
   }
@@ -332,12 +354,12 @@ string Runfiles::RlocationUnchecked(const string& path,
       const string prefix = path.substr(0, prefix_end);
       const auto prefix_match = runfiles_map.find(prefix);
       if (prefix_match != runfiles_map.end()) {
-        return prefix_match->second + "/" + path.substr(prefix_end + 1);
+        return JoinPath(prefix_match->second, path.substr(prefix_end + 1));
       }
     }
   }
   if (!directory.empty()) {
-    return directory + "/" + path;
+    return JoinPath(directory, path);
   }
   return "";
 }
@@ -464,6 +486,12 @@ bool TestOnly_PathsFrom(const string& argv0, string mf, string dir,
 
 bool TestOnly_IsAbsolute(const string& path) { return IsAbsolute(path); }
 
+#ifdef _WIN32
+std::wstring TestOnly_AsExtendedWindowsPath(const string& path) {
+  return AsExtendedWindowsPath(path);
+}
+#endif  // _WIN32
+
 }  // namespace testing
 
 Runfiles* Runfiles::Create(const std::string& argv0,
@@ -515,8 +543,8 @@ bool PathsFrom(const string& argv0, string mf, string dir,
   bool dirValid = is_runfiles_directory(dir);
 
   if (!argv0.empty() && !mfValid && !dirValid) {
-    mf = argv0 + ".runfiles/MANIFEST";
     dir = argv0 + ".runfiles";
+    mf = JoinPath(dir, "MANIFEST");
     mfValid = is_runfiles_manifest(mf);
     dirValid = is_runfiles_directory(dir);
     if (!mfValid) {
@@ -530,7 +558,7 @@ bool PathsFrom(const string& argv0, string mf, string dir,
   }
 
   if (!mfValid) {
-    mf = dir + "/MANIFEST";
+    mf = JoinPath(dir, "MANIFEST");
     mfValid = is_runfiles_manifest(mf);
     if (!mfValid) {
       mf = dir + "_manifest";
@@ -539,7 +567,8 @@ bool PathsFrom(const string& argv0, string mf, string dir,
   }
 
   if (!dirValid &&
-      (ends_with(mf, ".runfiles_manifest") || ends_with(mf, "/MANIFEST"))) {
+      (ends_with(mf, ".runfiles_manifest") || ends_with(mf, "/MANIFEST") ||
+       (starts_with(mf, "\\\\?\\") && ends_with(mf, "\\MANIFEST")))) {
     static const size_t kSubstrLen = 9;  // "_manifest" or "/MANIFEST"
     dir = mf.substr(0, mf.size() - kSubstrLen);
     dirValid = is_runfiles_directory(dir);

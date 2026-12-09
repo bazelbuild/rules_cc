@@ -17,6 +17,9 @@
 #ifdef _WIN32
 #include <stdio.h>
 #include <windows.h>
+#else
+#include <errno.h>
+#include <sys/stat.h>
 #endif  // _WIN32
 
 #include <fstream>
@@ -35,6 +38,9 @@ namespace cc {
 namespace runfiles {
 namespace {
 
+#ifdef _WIN32
+using rules_cc::cc::runfiles::testing::TestOnly_AsExtendedWindowsPath;
+#endif  // _WIN32
 using rules_cc::cc::runfiles::testing::TestOnly_IsAbsolute;
 using rules_cc::cc::runfiles::testing::TestOnly_PathsFrom;
 using std::cerr;
@@ -108,40 +114,6 @@ string RunfilesTest::GetTemp() {
 #endif
 }
 
-#ifdef _WIN32
-std::wstring ToUncWide(const string& path) {
-  if (path.empty()) {
-    return std::wstring();
-  }
-  int len = ::MultiByteToWideChar(CP_ACP, 0, path.data(),
-                                  static_cast<int>(path.size()), nullptr, 0);
-  if (len <= 0) {
-    return std::wstring();
-  }
-  std::wstring w(static_cast<size_t>(len), L'\0');
-  ::MultiByteToWideChar(CP_ACP, 0, path.data(), static_cast<int>(path.size()),
-                        &w[0], len);
-  DWORD full_len = ::GetFullPathNameW(w.c_str(), 0, nullptr, nullptr);
-  if (full_len == 0) {
-    return std::wstring();
-  }
-  std::wstring full(static_cast<size_t>(full_len), L'\0');
-  DWORD copied = ::GetFullPathNameW(w.c_str(), full_len, &full[0], nullptr);
-  if (copied == 0 || copied >= full_len) {
-    return std::wstring();
-  }
-  full.resize(copied);
-  if (full.compare(0, 4, L"\\\\?\\") == 0 ||
-      full.compare(0, 4, L"\\\\.\\") == 0) {
-    return full;
-  }
-  if (full.compare(0, 2, L"\\\\") == 0) {
-    return L"\\\\?\\UNC\\" + full.substr(2);
-  }
-  return L"\\\\?\\" + full;
-}
-#endif
-
 RunfilesTest::MockFile* RunfilesTest::MockFile::Create(const string& name) {
   return Create(name, vector<string>());
 }
@@ -166,14 +138,15 @@ RunfilesTest::MockFile* RunfilesTest::MockFile::Create(
 #ifdef _WIN32
   while ((i = name.find_first_of("/\\", i + 1)) != string::npos) {
     string d = tmp + "\\" + name.substr(0, i);
-    if (!::CreateDirectoryW(ToUncWide(d).c_str(), nullptr) &&
+    if (!::CreateDirectoryW(TestOnly_AsExtendedWindowsPath(d).c_str(),
+                            nullptr) &&
         ::GetLastError() != ERROR_ALREADY_EXISTS) {
       cerr << "ERROR: " << __FILE__ << "(" << __LINE__
            << "): failed to create directory \"" << d << "\"" << endl;
       return nullptr;
     }
   }
-  FILE* fp = _wfopen(ToUncWide(path).c_str(), L"wt");
+  FILE* fp = _wfopen(TestOnly_AsExtendedWindowsPath(path).c_str(), L"wt");
   if (fp == nullptr) {
     cerr << "ERROR: " << __FILE__ << "(" << __LINE__
          << "): failed to create file \"" << path << "\"" << endl;
@@ -187,7 +160,7 @@ RunfilesTest::MockFile* RunfilesTest::MockFile::Create(
 #else
   while ((i = name.find_first_of('/', i + 1)) != string::npos) {
     string d = tmp + "/" + name.substr(0, i);
-    if (mkdir(d.c_str(), 0777)) {
+    if (mkdir(d.c_str(), 0777) && errno != EEXIST) {
       cerr << "ERROR: " << __FILE__ << "(" << __LINE__
            << "): failed to create directory \"" << d << "\"" << endl;
       return nullptr;
@@ -204,7 +177,7 @@ RunfilesTest::MockFile* RunfilesTest::MockFile::Create(
 
 RunfilesTest::MockFile::~MockFile() {
 #ifdef _WIN32
-  ::DeleteFileW(ToUncWide(path_).c_str());
+  ::DeleteFileW(TestOnly_AsExtendedWindowsPath(path_).c_str());
 #else
   std::remove(path_.c_str());
 #endif
@@ -1013,10 +986,13 @@ TEST_F(RunfilesTest, LongPathsExceedingWindowsMaxPath) {
   EXPECT_EQ(r1->Rlocation("my_ws/pkg/data.txt"), "D:/target/data.txt");
 
   // 2. Directory-based Runfiles::Create from >300-char <argv0>.runfiles tree.
-  unique_ptr<MockFile> dir_rm(MockFile::Create(
-      make_deep("dir") + "/dir_bin.exe.runfiles/_repo_mapping",
-      {",my_ws,_main"}));
+  string dir_rel = make_deep("dir") + "/dir_bin.exe.runfiles";
+  unique_ptr<MockFile> dir_rm(
+      MockFile::Create(dir_rel + "/_repo_mapping", {",my_ws,_main"}));
   ASSERT_NE(dir_rm, nullptr);
+  unique_ptr<MockFile> dir_data(
+      MockFile::Create(dir_rel + "/_main/pkg/data.txt", {"payload"}));
+  ASSERT_NE(dir_data, nullptr);
   string rf_dir = dir_rm->DirName();
   ASSERT_GT(rf_dir.size(), 300u);
   string dir_argv0 =
@@ -1075,8 +1051,30 @@ TEST_F(RunfilesTest, LongPathsExceedingWindowsMaxPath) {
   unique_ptr<Runfiles> r5(
       Runfiles::Create("", "", "\\\\?\\" + win_rf_dir, "", &error));
   ASSERT_NE(r5, nullptr) << error;
-  EXPECT_EQ(r5->Rlocation("my_ws/pkg/data.txt"),
-            "\\\\?\\" + win_rf_dir + "/_main/pkg/data.txt");
+  string resolved = r5->Rlocation("my_ws/pkg/data.txt");
+  EXPECT_EQ(resolved, "\\\\?\\" + win_rf_dir + "\\_main\\pkg\\data.txt");
+
+  // Verify the `\\?\`-prefixed path returned by Rlocation resolves directly in
+  // Win32 without `GetFullPathNameW` normalization (which rejects `/`).
+  int wlen = ::MultiByteToWideChar(CP_ACP, 0, resolved.data(),
+                                   static_cast<int>(resolved.size()), nullptr,
+                                   0);
+  ASSERT_GT(wlen, 0);
+  std::wstring wresolved(static_cast<size_t>(wlen), L'\0');
+  ::MultiByteToWideChar(CP_ACP, 0, resolved.data(),
+                        static_cast<int>(resolved.size()), &wresolved[0], wlen);
+  EXPECT_NE(::GetFileAttributesW(wresolved.c_str()), INVALID_FILE_ATTRIBUTES);
+
+  unique_ptr<MockFile> unc_mf(MockFile::Create(
+      make_deep("uncmf") + "/unc.exe.runfiles/MANIFEST",
+      {"_repo_mapping " + dir_rm->Path(),
+       "_main/pkg \\\\?\\" + win_rf_dir + "\\_main\\pkg"}));
+  ASSERT_NE(unc_mf, nullptr);
+  unique_ptr<Runfiles> r6(
+      Runfiles::Create("", unc_mf->Path(), "", "", &error));
+  ASSERT_NE(r6, nullptr) << error;
+  EXPECT_EQ(r6->Rlocation("my_ws/pkg/data.txt"),
+            "\\\\?\\" + win_rf_dir + "\\_main\\pkg\\data.txt");
 #endif
 }
 
