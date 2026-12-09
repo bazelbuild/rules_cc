@@ -39,3 +39,9 @@ cc_args(
     args = ["-ftime-trace"],
     visibility = ["//visibility:private"],
 )
+
+filegroup(
+    name = "srcs",
+    srcs = ["BUILD"],
+    visibility = ["//cc/toolchains/args:__pkg__"],
+)
