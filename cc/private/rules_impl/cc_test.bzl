@@ -18,11 +18,11 @@ load("//cc:cc_postmark_initializers.bzl", "postmark_initializer")
 load("//cc:use_cc_toolchain.bzl", "use_cc_toolchain")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/common:semantics.bzl", "semantics")
+load("//cc/private:toolchain_types.bzl", "CC_TEST_RUNNER_TOOLCHAIN_TYPE")
 load(":attrs.bzl", "cc_binary_attrs", "linkstatic_doc", "stamp_doc")
 load(":cc_shared_library.bzl", "dynamic_deps_initializer")
 load(":function_providing_rule.bzl", "proxy")
 
-_CC_TEST_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:test_runner_toolchain_type"
 _cc_test_attrs = dict(cc_binary_attrs)
 
 # Update cc_test defaults:
@@ -109,10 +109,11 @@ attributes common to all test rules (*_test)</a>.</p>
     },
     fragments = ["cpp", "coverage"] + semantics.additional_fragments(),
     exec_groups = {
+        "cpp_compile": exec_group(toolchains = use_cc_toolchain()),
         "cpp_dwp": exec_group(toolchains = use_cc_toolchain()),
         "cpp_link": exec_group(toolchains = use_cc_toolchain()),
         # testing.ExecutionInfo defaults to an exec_group of "test".
-        "test": exec_group(toolchains = [config_common.toolchain_type(_CC_TEST_TOOLCHAIN_TYPE, mandatory = False)]),
+        "test": exec_group(toolchains = [config_common.toolchain_type(CC_TEST_RUNNER_TOOLCHAIN_TYPE, mandatory = False)]),
     } | semantics.extra_exec_groups,
     toolchains = [] +
                  use_cc_toolchain() +

@@ -15,7 +15,9 @@
 
 load("//cc:action_names.bzl", "ACTION_NAMES")
 load("//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
+load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/private:paths.bzl", "is_path_absolute")
+load("//cc/private:visibility.bzl", "PUBLIC_IF_NOT_GOOGLE")
 load("//cc/private/rules_impl:objc_common.bzl", "objc_common")
 load(":cc_common.bzl", "cc_common")
 load(
@@ -34,9 +36,8 @@ load(
     _should_stamp = "should_stamp",
 )
 load(":cc_info.bzl", "CcInfo")
-load(":visibility.bzl", "INTERNAL_VISIBILITY")
 
-visibility(INTERNAL_VISIBILITY)
+visibility(PUBLIC_IF_NOT_GOOGLE)
 
 linker_mode = struct(
     LINKING_DYNAMIC = "dynamic_linking_mode",
@@ -50,6 +51,15 @@ cpp_file_types = struct(
 artifact_category = _artifact_category
 extensions = _extensions
 
+_SHARED_LIBRARY_SUFFIXES = tuple(extensions.SHARED_LIBRARY)
+_OBJECT_FILE_EXTENSIONS = tuple(extensions.OBJECT_FILE)
+_PIC_OBJECT_FILE_EXTENSIONS = tuple(extensions.PIC_OBJECT_FILE)
+_PIC_ARCHIVE_EXTENSIONS = tuple(extensions.PIC_ARCHIVE)
+_ARCHIVE_EXTENSIONS = tuple(extensions.ARCHIVE)
+_ALWAYSLINK_PIC_LIBRARY_EXTENSIONS = tuple(extensions.ALWAYSLINK_PIC_LIBRARY)
+_ALWAYSLINK_LIBRARY_EXTENSIONS = tuple(extensions.ALWAYSLINK_LIBRARY)
+_DISALLOWED_HDRS_EXTENSIONS = {extension: True for extension in extensions.DISALLOWED_HDRS_FILES}
+
 def _rule_error(msg):
     fail(msg)
 
@@ -62,19 +72,11 @@ def _libraries_from_linking_context(linking_context):
         libraries.extend(linker_input.libraries)
     return depset(libraries, order = "topological")
 
-# NOTE: Prefer to use _is_valid_shared_library_artifact() instead of this method since
-# it has better performance (checking for extension in a short list rather than multiple
-# string.endswith() checks)
+# NOTE: Prefer _is_valid_shared_library_artifact() when a File is available because
+# it checks File.extension directly.
 def _is_valid_shared_library_name(shared_library_name):
-    if (shared_library_name.endswith(".so") or
-        shared_library_name.endswith(".dll") or
-        shared_library_name.endswith(".dylib") or
-        shared_library_name.endswith(".pyd") or
-        shared_library_name.endswith(".wasm") or
-        shared_library_name.endswith(".xll")):
-        return True
-
-    return is_versioned_shared_library_extension_valid(shared_library_name)
+    return shared_library_name.endswith(_SHARED_LIBRARY_SUFFIXES) or \
+           is_versioned_shared_library_extension_valid(shared_library_name)
 
 def _replace_name(name, new_name):
     last_slash = name.rfind("/")
@@ -88,18 +90,13 @@ def _get_base_name(name):
         return name
     return name[last_slash + 1:]
 
-def _get_artifact_name_for_category(cc_toolchain, is_dynamic_link_type, output_name):
-    linked_artifact_category = None
-    if is_dynamic_link_type:
-        linked_artifact_category = artifact_category.DYNAMIC_LIBRARY
-    else:
-        linked_artifact_category = artifact_category.EXECUTABLE
-
-    return cc_common.get_artifact_name_for_category(cc_toolchain = cc_toolchain, category = linked_artifact_category, output_name = output_name)
-
-def _get_linked_artifact(ctx, cc_toolchain, is_dynamic_link_type):
+def _get_linked_artifact(ctx, cc_toolchain, linked_artifact_category):
     name = ctx.label.name
-    new_name = _get_artifact_name_for_category(cc_toolchain, is_dynamic_link_type, _get_base_name(name))
+    new_name = cc_common.get_artifact_name_for_category(
+        cc_toolchain = cc_toolchain,
+        category = linked_artifact_category,
+        output_name = _get_base_name(name),
+    )
     name = _replace_name(name, new_name)
 
     return ctx.actions.declare_file(name)
@@ -210,6 +207,13 @@ def _build_output_groups_for_emitting_compile_providers(
     else:
         output_groups_builder["module_files"] = depset(compilation_outputs._module_files)
 
+    # Add trace JSON files to output groups
+    if hasattr(compilation_outputs, "_trace_files") and compilation_outputs._trace_files:
+        output_groups_builder["trace_files"] = depset(compilation_outputs._trace_files)
+    if hasattr(compilation_outputs, "_pic_trace_files") and compilation_outputs._pic_trace_files:
+        pic_trace_group = output_groups_builder.get("trace_files", depset())
+        output_groups_builder["trace_files"] = depset(transitive = [pic_trace_group, depset(compilation_outputs._pic_trace_files)])
+
     if generate_hidden_top_level_group:
         output_groups_builder["_hidden_top_level_INTERNAL_"] = _collect_library_hidden_top_level_artifacts(
             ctx,
@@ -236,6 +240,21 @@ def _collect_library_hidden_top_level_artifacts(
                     artifacts_to_force_builder.append(dep[OutputGroupInfo]["_hidden_top_level_INTERNAL_"])
 
     return depset(transitive = artifacts_to_force_builder)
+
+def _create_dynamic_libraries_copy_actions(ctx, binary, dynamic_libraries_for_runtime):
+    result = []
+    for lib in depset(dynamic_libraries_for_runtime).to_list():
+        # If the binary and the DLL are not in the same directory, copy the DLL
+        # to the binary's directory.
+        if lib.dirname != binary.dirname:
+            copy = ctx.actions.declare_file(lib.basename, sibling = binary)
+            ctx.actions.symlink(output = copy, target_file = lib, progress_message = "Copying Execution Dynamic Library")
+            result.append(copy)
+        else:
+            # If the library is already in the same directory as the binary, we don't need to copy it,
+            # but we still add it to the result.
+            result.append(lib)
+    return depset(result)
 
 def _get_dynamic_libraries_for_runtime(cc_linking_context, linking_statically):
     libraries = []
@@ -284,7 +303,7 @@ def _build_linking_context_from_libraries(ctx, libraries):
 
 def _dll_hash_suffix(ctx, feature_configuration, cpp_config):
     if cpp_config.dynamic_mode() != "OFF":
-        if cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "targets_windows"):
+        if feature_configuration.is_enabled(feature_names.TARGETS_WINDOWS):
             if not hasattr(ctx.attr, "win_def_file") or ctx.file.win_def_file == None:
                 # Note: ctx.label.workspace_name strips leading @,
                 # which is different from the native behavior.
@@ -331,21 +350,21 @@ def _build_precompiled_files(ctx):
         # end with ".nopic.o". (The ".nopic.o" extension is an undocumented
         # feature to give users at least some control over this.) Note that
         # some target platforms do not require shared library code to be PIC.
-        if _matches_extension(short_path, extensions.OBJECT_FILE):
+        if short_path.endswith(_OBJECT_FILE_EXTENSIONS):
             objects.append(src)
             if not short_path.endswith(".nopic.o"):
                 pic_objects.append(src)
 
-            if _matches_extension(short_path, extensions.PIC_OBJECT_FILE):
+            if short_path.endswith(_PIC_OBJECT_FILE_EXTENSIONS):
                 pic_objects.append(src)
 
-        elif _matches_extension(short_path, extensions.PIC_ARCHIVE):
+        elif short_path.endswith(_PIC_ARCHIVE_EXTENSIONS):
             pic_static_libraries.append(src)
-        elif _matches_extension(short_path, extensions.ARCHIVE):
+        elif short_path.endswith(_ARCHIVE_EXTENSIONS):
             static_libraries.append(src)
-        elif _matches_extension(short_path, extensions.ALWAYSLINK_PIC_LIBRARY):
+        elif short_path.endswith(_ALWAYSLINK_PIC_LIBRARY_EXTENSIONS):
             pic_alwayslink_static_libraries.append(src)
-        elif _matches_extension(short_path, extensions.ALWAYSLINK_LIBRARY):
+        elif short_path.endswith(_ALWAYSLINK_LIBRARY_EXTENSIONS):
             alwayslink_static_libraries.append(src)
         elif _is_valid_shared_library_artifact(src):
             shared_libraries.append(src)
@@ -360,10 +379,13 @@ def _build_precompiled_files(ctx):
     )
 
 def _check_file_extension(file, allowed_extensions, allow_versioned_shared_libraries):
-    extension = "." + file.extension
-    if _matches_extension(extension, allowed_extensions) or (allow_versioned_shared_libraries and is_versioned_shared_library_extension_valid(file.path)):
-        return True
-    return False
+    extension = file.extension
+
+    # The final extension of a versioned .so or .dylib starts with a digit.
+    return "." + extension in allowed_extensions or \
+           (allow_versioned_shared_libraries and len(extension) > 0 and
+            extension[0].isdigit() and
+            is_versioned_shared_library_extension_valid(file.path))
 
 def _check_file_extensions(attr_values, allowed_extensions, attr_name, label, rule_name, allow_versioned_shared_libraries):
     for attr_value in attr_values:
@@ -389,12 +411,6 @@ def _check_file_extensions(attr_values, allowed_extensions, attr_name, label, ru
 def _check_srcs_extensions(ctx, allowed_extensions, rule_name, allow_versioned_shared_libraries):
     _check_file_extensions(ctx.attr.srcs, allowed_extensions, "srcs", ctx.label, rule_name, allow_versioned_shared_libraries)
 
-def _matches_extension(extension, patterns):
-    for pattern in patterns:
-        if extension.endswith(pattern):
-            return True
-    return False
-
 def _gen_empty_def_file(ctx):
     trivial_def_file = ctx.actions.declare_file(ctx.label.name + ".gen.empty.def")
     ctx.actions.write(trivial_def_file, "", False)
@@ -412,8 +428,8 @@ def _get_windows_def_file_for_linking(ctx, custom_def_file, generated_def_file, 
         return _gen_empty_def_file(ctx)
 
 def _should_generate_def_file(ctx, feature_configuration):
-    windows_export_all_symbols_enabled = cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "windows_export_all_symbols")
-    no_windows_export_all_symbols_enabled = cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "no_windows_export_all_symbols")
+    windows_export_all_symbols_enabled = feature_configuration.is_enabled(feature_names.WINDOWS_EXPORT_ALL_SYMBOLS)
+    no_windows_export_all_symbols_enabled = feature_configuration.is_enabled(feature_names.NO_WINDOWS_EXPORT_ALL_SYMBOLS)
     return windows_export_all_symbols_enabled and (not no_windows_export_all_symbols_enabled) and (ctx.attr.win_def_file == None)
 
 def _generate_def_file(ctx, def_parser, object_files, dll_name, cc_toolchain, feature_configuration):
@@ -578,7 +594,7 @@ def _get_static_mode_params_for_dynamic_library_libraries(libs):
     return linker_inputs
 
 def _create_strip_action(ctx, cc_toolchain, cpp_config, input, output, feature_configuration):
-    if cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "no_stripping"):
+    if feature_configuration.is_enabled(feature_names.NO_STRIPPING):
         ctx.actions.symlink(
             output = output,
             target_file = input,
@@ -818,7 +834,7 @@ def _should_use_pic(ctx, cc_toolchain, feature_configuration):
     return ctx.fragments.cpp.force_pic() or (
         cc_toolchain.needs_pic_for_dynamic_libraries(feature_configuration = feature_configuration) and (
             ctx.var["COMPILATION_MODE"] != "opt" or
-            cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "prefer_pic_for_opt_binaries")
+            feature_configuration.is_enabled(feature_names.PREFER_PIC_FOR_OPT_BINARIES)
         )
     )
 
@@ -866,15 +882,11 @@ def _include_dirs(ctx, additional_make_variable_substitutions, attr = "includes"
     for include in getattr(ctx.attr, attr):
         includes_attr = _expand(ctx, include, additional_make_variable_substitutions)
         if is_path_absolute(includes_attr):
-            continue
+            fail("The path '" + includes_attr + "' is absolute, but only relative paths are allowed.", attr = attr)
         includes_path = get_relative_path(package_exec_path, includes_attr)
         if not sibling_repository_layout and path_contains_up_level_references(includes_path):
             fail("Path references a path above the execution root.", attr = "includes")
 
-        if includes_path == ".":
-            fail("'" + includes_attr + "' resolves to the workspace root, which would allow this rule and all of its " +
-                 "transitive dependents to include any file in your workspace. Please include only" +
-                 " what you need", attr = "includes")
         result.append(includes_path)
 
         # We don't need to perform the above checks against out_includes_path again since any errors
@@ -894,11 +906,10 @@ def _check_cpp_modules(ctx, feature_configuration):
         return
     if not ctx.fragments.cpp.experimental_cpp_modules():
         fail("requires --experimental_cpp_modules", attr = "module_interfaces")
-    if not cc_common.is_enabled(
-        feature_configuration = feature_configuration,
-        feature_name = "cpp_modules",
+    if not feature_configuration.is_enabled(
+        feature_names.CPP_MODULES,
     ):
-        fail("to use C++ modules, the feature cpp_modules must be enabled")
+        fail("to use C++ modules, the feature {} must be enabled".format(feature_names.CPP_MODULES))
 
 def _expand_make_variables_for_copts(ctx, tokenization, unexpanded_tokens, additional_make_variable_substitutions):
     tokens = []
@@ -917,14 +928,135 @@ def _expand_make_variables_for_copts(ctx, tokenization, unexpanded_tokens, addit
                 tokens.append(_expand(ctx, token, additional_make_variable_substitutions, targets = targets))
     return tokens
 
-def _get_copts(ctx, feature_configuration, additional_make_variable_substitutions, attr = "copts", requested_features = None):
+def _matches_disallowed_copt(flag, disallowed_flags):
+    """Returns True if flag equals a disallowed flag or has a disallowed prefix."""
+    for disallowed in disallowed_flags:
+        if flag == disallowed or (
+            disallowed.endswith("=") and flag.startswith(disallowed)
+        ):
+            return True
+    return False
+
+def _verify_no_disallowed_copts(
+        ctx,
+        copts,
+        attr_name,
+        disallowed_copts_infos = [],
+        command_line_copts = None):
+    """Fails the build if copts contain any disallowed compiler flags."""
+    if not disallowed_copts_infos:
+        return
+
+    violations = []
+    for info in disallowed_copts_infos:
+        if not hasattr(info, "flags") or not info.flags:
+            continue
+
+        # Pair each set of flags with a description of where it came from.
+        flag_sources = [("attribute '{}'".format(attr_name), copts)]
+        if getattr(info, "verify_command_line", False) and command_line_copts:
+            flag_sources.extend([
+                ("'--copt' flag", command_line_copts.copts),
+                ("'--cxxopt' flag", command_line_copts.cxxopts),
+                ("'--conlyopt' flag", command_line_copts.conlyopts),
+            ])
+
+        matches = [
+            (flag, source)
+            for source, flags in flag_sources
+            for flag in flags
+            if _matches_disallowed_copt(flag, info.flags)
+        ]
+        if not matches:
+            continue
+
+        # Check the allowlists only after a match: package allowlist lookups
+        # scan "//pkg/..." entries linearly, and most targets use no disallowed
+        # flags.
+        package_allowlist = getattr(info, "package_allowlist", getattr(info, "allowlist", None))
+        if package_allowlist != None and package_allowlist.contains(ctx.label):
+            continue
+
+        target_allowlist = getattr(info, "target_allowlist", None)
+
+        if target_allowlist != None and (
+            str(ctx.label) in target_allowlist or
+            str(ctx.label).lstrip("@") in target_allowlist
+        ):
+            continue
+
+        policy_label = getattr(info, "policy_label", getattr(info, "allowlist_target_label", None))
+        error_message = getattr(info, "error_message", None)
+        for flag, source in matches:
+            violations.append((flag, policy_label, error_message, source))
+
+    if violations:
+        formatted_violations = []
+        for flag, policy_label, error_message, source in violations:
+            policy_clause = (
+                " disallowed by '{}'".format(
+                    policy_label,
+                ) if policy_label else ""
+            )
+            error_clause = (
+                ": {}".format(error_message) if error_message else ""
+            )
+            formatted_violations.append(
+                "- Flag '{}' in {}{}{}".format(
+                    flag,
+                    source,
+                    policy_clause,
+                    error_clause,
+                ),
+            )
+        fail(
+            """
+[DISALLOWED COPTS ERROR] Target '{}' specifies disallowed compiler flag(s):
+  {}
+""".format(
+                ctx.label,
+                "\n  ".join(formatted_violations),
+            ),
+            stack_trace = False,
+        )
+
+def _get_copts(
+        ctx,
+        feature_configuration,
+        additional_make_variable_substitutions,
+        attr = "copts",
+        requested_features = None,
+        disallowed_copts_infos = []):
     if not hasattr(ctx.attr, attr):
         fail("could not find rule attribute named: '{}'".format(attr))
     if requested_features == None:
         requested_features = ctx.features
     attribute_copts = getattr(ctx.attr, attr)
-    tokenization = not (cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "no_copts_tokenization") or "no_copts_tokenization" in requested_features)
+
+    # Only read the command-line options when a policy asks for them; this runs
+    # for every C++ target, once per copts-like attribute.
+    command_line_copts = None
+    for info in disallowed_copts_infos:
+        if getattr(info, "verify_command_line", False):
+            cpp_fragment = ctx.fragments.cpp
+            command_line_copts = struct(
+                copts = cpp_fragment.copts,
+                cxxopts = cpp_fragment.cxxopts,
+                conlyopts = cpp_fragment.conlyopts,
+            )
+            break
+
+    tokenization = not (feature_configuration.is_enabled(feature_names.NO_COPTS_TOKENIZATION) or feature_names.NO_COPTS_TOKENIZATION in requested_features)
     expanded_attribute_copts = _expand_make_variables_for_copts(ctx, tokenization, attribute_copts, additional_make_variable_substitutions)
+
+    _verify_no_disallowed_copts(
+        ctx,
+        expanded_attribute_copts,
+        attr,
+        disallowed_copts_infos = disallowed_copts_infos,
+        command_line_copts = command_line_copts,
+    )
+
     return expanded_attribute_copts
 
 # Tries to expand a single make variable from token.
@@ -966,12 +1098,6 @@ def _defines(ctx, additional_make_variable_substitutions):
 def _local_defines(ctx, additional_make_variable_substitutions):
     return _defines_attribute(ctx, additional_make_variable_substitutions, "local_defines", getattr(ctx.attr, "additional_compiler_inputs", []))
 
-def _map_to_list(m):
-    result = []
-    for k, v in m.items():
-        result.append((k, v))
-    return result
-
 def _calculate_artifact_label_map(attr_list, attr_name):
     """
     Converts a label_list attribute into a list of (Artifact, Label) tuples.
@@ -999,13 +1125,13 @@ def _get_srcs(ctx):
     if not hasattr(ctx.attr, "srcs"):
         return []
     artifact_label_map = _calculate_artifact_label_map(ctx.attr.srcs, "srcs")
-    return _map_to_list(artifact_label_map)
+    return artifact_label_map.items()
 
 def _get_cpp_module_interfaces(ctx):
     if not hasattr(ctx.attr, "module_interfaces"):
         return []
     artifact_label_map = _calculate_artifact_label_map(ctx.attr.module_interfaces, "module_interfaces")
-    return _map_to_list(artifact_label_map)
+    return artifact_label_map.items()
 
 # Returns a list of (Artifact, Label) tuples. Each tuple represents an input source
 # file and the label of the rule that generates it (or the label of the source file itself if it
@@ -1019,7 +1145,7 @@ def _get_private_hdrs(ctx):
             for artifact in src[DefaultInfo].files.to_list():
                 if "." + artifact.extension in extensions.CC_HEADER:
                     artifact_label_map[artifact] = src.label
-    return _map_to_list(artifact_label_map)
+    return artifact_label_map.items()
 
 # Returns the files from headers and does some checks.
 def _get_public_hdrs(ctx):
@@ -1029,10 +1155,10 @@ def _get_public_hdrs(ctx):
     for hdr in ctx.attr.hdrs:
         if DefaultInfo in hdr:
             for artifact in hdr[DefaultInfo].files.to_list():
-                if _check_file_extension(artifact, extensions.DISALLOWED_HDRS_FILES, True):
+                if _check_file_extension(artifact, _DISALLOWED_HDRS_EXTENSIONS, True):
                     continue
                 artifact_label_map[artifact] = hdr.label
-    return _map_to_list(artifact_label_map)
+    return artifact_label_map.items()
 
 def _linkopts(ctx, additional_make_variable_substitutions, cc_toolchain):
     linkopts = getattr(ctx.attr, "linkopts", [])
@@ -1159,6 +1285,7 @@ cc_helper = struct(
     get_coverage_environment = _get_coverage_environment,
     create_cc_instrumented_files_info = _create_cc_instrumented_files_info,
     get_dynamic_libraries_for_runtime = _get_dynamic_libraries_for_runtime,
+    create_dynamic_libraries_copy_actions = _create_dynamic_libraries_copy_actions,
     build_output_groups_for_emitting_compile_providers = _build_output_groups_for_emitting_compile_providers,
     merge_cc_debug_contexts = _merge_cc_debug_contexts,
     get_providers = _get_providers,

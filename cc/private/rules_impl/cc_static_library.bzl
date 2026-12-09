@@ -19,6 +19,8 @@ load("//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/common:cc_helper.bzl", "artifact_category")
 load("//cc/common:cc_info.bzl", "CcInfo")
+load("//cc/common:feature_names.bzl", "feature_names")
+load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
 
 def _declare_static_library(*, name, actions, cc_toolchain):
     basename = paths.basename(name)
@@ -39,10 +41,22 @@ def _flatten_and_get_objects(linker_inputs):
     for linker_input in linker_inputs.to_list():
         for lib in linker_input.libraries:
             if lib._contains_objects:
-                transitive_objects.append(depset(lib.pic_objects))
-                transitive_objects.append(depset(lib.objects))
+                # Select on variant per library, preferring PIC.
+                transitive_objects.append(depset(lib.pic_objects or lib.objects))
 
     return depset(transitive = transitive_objects, order = "topological")
+
+def _expand_archiver_flags(archive):
+    # Bazel maps File.path during Args expansion.
+    variables = _cc_internal.combine_cc_toolchain_variables(
+        archive.variables,
+        _cc_internal.cc_toolchain_variables(vars = {"output_execpath": archive.output.path}),
+    )
+    return cc_common.get_memory_inefficient_command_line(
+        feature_configuration = archive.feature_configuration,
+        action_name = ACTION_NAMES.cpp_link_static_library,
+        variables = variables,
+    )
 
 def _archive_objects(*, name, actions, cc_toolchain, feature_configuration, objects):
     static_library = _declare_static_library(
@@ -61,18 +75,17 @@ def _archive_objects(*, name, actions, cc_toolchain, feature_configuration, obje
         output_file = static_library.path,
         is_using_linker = False,
     )
-    command_line = cc_common.get_memory_inefficient_command_line(
+    archive = struct(
         feature_configuration = feature_configuration,
-        action_name = ACTION_NAMES.cpp_link_static_library,
+        output = static_library,
         variables = archiver_variables,
     )
     args = actions.args()
-    args.add_all(command_line)
+    args.add_all([archive], map_each = _expand_archiver_flags)
     args.add_all(objects)
 
-    if cc_common.is_enabled(
-        feature_configuration = feature_configuration,
-        feature_name = "archive_param_file",
+    if feature_configuration.is_enabled(
+        feature_names.ARCHIVE_PARAM_FILE,
     ):
         # TODO: The flag file arg should come from the toolchain instead.
         args.use_param_file("@%s", use_always = True)
@@ -146,12 +159,14 @@ def _validate_static_library(*, name, actions, cc_toolchain, feature_configurati
 
     return validation_output
 
+_MAIN_REPOSITORY_LABEL_PREFIXES = ("@@//", "@//")  # buildifier: disable=canonical-repository
+
 def _pretty_label(label):
     s = str(label)
 
     # Emit main repo labels (both with and without --enable_bzlmod) without a
     # repo prefix.
-    if s.startswith("@@//") or s.startswith("@//"):  # buildifier: disable=canonical-repository
+    if s.startswith(_MAIN_REPOSITORY_LABEL_PREFIXES):
         return s.lstrip("@")
     return s
 
@@ -183,7 +198,7 @@ def _cc_static_library_impl(ctx):
     feature_configuration = cc_common.configure_features(
         ctx = ctx,
         cc_toolchain = cc_toolchain,
-        requested_features = ctx.features + ["symbol_check"],
+        requested_features = ctx.features + [feature_names.SYMBOL_CHECK],
         unsupported_features = ctx.disabled_features,
     )
 
@@ -271,8 +286,11 @@ message that lists the duplicate symbols and the object files containing them.</
 
 <h5 id="cc_static_library_symbol_check_toolchain">Toolchain support for <code>symbol_check</code></h5>
 <p>The auto-configured C++ toolchains shipped with Bazel support the
-<code>symbol_check</code> feature on all platforms. Custom toolchains can add support for
-it in one of two ways:</p>
+<code>symbol_check</code> feature on all platforms, except on Windows when the toolchain
+has been switched to clang-cl via <code>USE_CLANG_CL=1</code>: the check relies on a
+<code>lib.exe</code> flag that <code>llvm-lib.exe</code> does not implement, so no duplicate
+symbol check is performed there. Custom toolchains can add support for it in one of two
+ways:</p>
 <ul>
   <li>Implementing the <code>ACTION_NAMES.validate_static_library</code> action and
   enabling it with the <code>symbol_check</code> feature. The tool set in the action is

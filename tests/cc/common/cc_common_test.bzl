@@ -6,7 +6,9 @@ load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:util.bzl", "TestingAspectInfo", "util")
 load("//cc:cc_binary.bzl", "cc_binary")
 load("//cc:cc_library.bzl", "cc_library")
+load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/common:cc_info.bzl", "CcInfo")
+load("//cc/private/link:create_extra_link_time_library.bzl", "build_libraries", "create_extra_link_time_libraries", "create_extra_link_time_library", "merge_extra_link_time_libraries")  # buildifier: disable=bzl-visibility
 load("//tests/cc/testutil:cc_analysis_test.bzl", "cc_analysis_test")
 load("//tests/cc/testutil:cc_info_subject.bzl", "cc_info_subject")
 
@@ -142,6 +144,20 @@ def _uses_virtual_includes_impl(env, target):
         )],
     )
 
+def _uses_system_virtual_includes_impl(env, target):
+    subject = cc_info_subject.from_target(env, target)
+    virtual_includes = matching.custom(
+        "contains '_virtual_includes'",
+        lambda s: "_virtual_includes" in s,
+    )
+
+    subject.compilation_context().system_include_dirs().contains_at_least_predicates([
+        virtual_includes,
+    ])
+    subject.compilation_context().external_include_dirs().contains_none_of([
+        virtual_includes,
+    ])
+
 def _test_strip_include_prefix_uses_virtual_includes_by_default(name):
     """Tests that strip_include_prefix uses _virtual_includes by default (skip_virtual_includes off)."""
     util.helper_target(
@@ -188,6 +204,40 @@ def _test_strip_include_prefix_with_include_prefix_uses_virtual_includes(name):
         impl = _uses_virtual_includes_impl,
         target = name + "/lib",
         test_features = ["skip_virtual_includes"],
+    )
+
+def _test_strip_include_prefix_for_public_headers_uses_system_include_paths(name):
+    util.helper_target(
+        cc_library,
+        name = name + "/lib",
+        hdrs = ["v1/foo.h"],
+        strip_include_prefix = "v1",
+    )
+
+    cc_analysis_test(
+        name = name,
+        impl = _uses_system_virtual_includes_impl,
+        target = name + "/lib",
+        config_settings = {
+            "//command_line_option:features": ["system_include_paths"],
+        },
+    )
+
+def _test_strip_include_prefix_for_textual_headers_uses_system_include_paths(name):
+    util.helper_target(
+        cc_library,
+        name = name + "/lib",
+        strip_include_prefix = "v1",
+        textual_hdrs = ["v1/foo.h"],
+    )
+
+    cc_analysis_test(
+        name = name,
+        impl = _uses_system_virtual_includes_impl,
+        target = name + "/lib",
+        config_settings = {
+            "//command_line_option:features": ["system_include_paths"],
+        },
     )
 
 def _test_strip_include_prefix_error_not_under_prefix(name):
@@ -641,6 +691,47 @@ def _test_library_in_hdrs(name):
 def _test_library_in_hdrs_impl(env, target):
     env.expect.that_target(target).failures().contains_exactly([])
 
+def _direct_headers_only_impl(ctx):
+    return [CcInfo(compilation_context = cc_common.create_compilation_context(
+        direct_public_headers = ctx.files.public_hdrs,
+        direct_private_headers = ctx.files.private_hdrs,
+        direct_textual_headers = ctx.files.textual_hdrs,
+    ))]
+
+_direct_headers_only = rule(
+    implementation = _direct_headers_only_impl,
+    attrs = {
+        "private_hdrs": attr.label_list(allow_files = True),
+        "public_hdrs": attr.label_list(allow_files = True),
+        "textual_hdrs": attr.label_list(allow_files = True),
+    },
+)
+
+def _test_create_compilation_context_headers_contain_direct_headers(name):
+    util.helper_target(
+        _direct_headers_only,
+        name = name + "/dep",
+        public_hdrs = ["public.h"],
+        private_hdrs = ["private.h"],
+        textual_hdrs = ["textual.h"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/lib",
+        srcs = ["lib.cc"],
+        deps = [name + "/dep"],
+    )
+
+    cc_analysis_test(
+        name = name,
+        impl = _test_create_compilation_context_headers_contain_direct_headers_impl,
+        target = name + "/lib",
+    )
+
+def _test_create_compilation_context_headers_contain_direct_headers_impl(env, target):
+    headers = [f.basename for f in target[CcInfo].compilation_context.headers.to_list()]
+    env.expect.that_collection(headers).contains_at_least(["public.h", "private.h", "textual.h"])
+
 def _test_alwayslink_yields_lo(name):
     util.helper_target(
         cc_library,
@@ -658,6 +749,133 @@ def _test_alwayslink_yields_lo(name):
 def _test_alwayslink_yields_lo_impl(env, target):
     files = [f.basename for f in target[DefaultInfo].files.to_list()]
     env.expect.that_collection(files).contains("libalways_link.lo")
+
+# buildifier: disable=provider-params
+_ExtraLinkTimeLibraryTestInfo = provider(fields = ["stamp_infos"])
+
+def _build_extra_link_time_library(_ctx, _static_mode, _for_dynamic_library, inputs):
+    return struct(
+        linker_input = depset(),
+        runtime_library = depset(),
+        additional_stamp_info = inputs.to_list(),
+    )
+
+def _top_level_extra_link_time_library_impl(ctx):
+    first = create_extra_link_time_library(
+        build_library_func = _build_extra_link_time_library,
+        inputs = depset(["first"]),
+    )
+    second = create_extra_link_time_library(
+        build_library_func = _build_extra_link_time_library,
+        inputs = depset(["second"]),
+    )
+    libraries = merge_extra_link_time_libraries([
+        create_extra_link_time_libraries(first),
+        create_extra_link_time_libraries(second),
+    ])
+    result = build_libraries(libraries.libraries, ctx, False, False)
+    return [_ExtraLinkTimeLibraryTestInfo(stamp_infos = result.additional_stamp_infos)]
+
+_top_level_extra_link_time_library = rule(
+    implementation = _top_level_extra_link_time_library_impl,
+)
+
+def _nested_extra_link_time_library_impl(ctx):
+    def nested_build_library(_ctx, _static_mode, _for_dynamic_library):
+        # buildifier: disable=rule-impl-returns
+        return struct(
+            linker_input = depset(),
+            runtime_library = depset(),
+        )
+
+    library = create_extra_link_time_library(
+        build_library_func = nested_build_library,
+    )
+    build_libraries([library], ctx, False, False)
+    return []
+
+_nested_extra_link_time_library = rule(
+    implementation = _nested_extra_link_time_library_impl,
+)
+
+def _invalid_extra_link_time_library_impl(ctx):
+    create_extra_link_time_library(build_library_func = struct if ctx.attr.builtin else None)
+    return []
+
+_invalid_extra_link_time_library = rule(
+    implementation = _invalid_extra_link_time_library_impl,
+    attrs = {"builtin": attr.bool()},
+)
+
+def _test_top_level_extra_link_time_library(name):
+    util.helper_target(
+        _top_level_extra_link_time_library,
+        name = name + "/library",
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_top_level_extra_link_time_library_impl,
+        target = name + "/library",
+    )
+
+def _test_top_level_extra_link_time_library_impl(env, target):
+    env.expect.that_target(target).failures().contains_exactly([])
+    stamp_infos = target[_ExtraLinkTimeLibraryTestInfo].stamp_infos
+    env.expect.that_collection(stamp_infos).has_size(1)
+    env.expect.that_collection(stamp_infos[0]).contains_exactly(["first", "second"])
+
+def _test_nested_extra_link_time_library(name):
+    util.helper_target(
+        _nested_extra_link_time_library,
+        name = name + "/library",
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_nested_extra_link_time_library_impl,
+        target = name + "/library",
+        expect_failure = True,
+    )
+
+def _test_nested_extra_link_time_library_impl(env, target):
+    env.expect.that_target(target).failures().contains_predicate(
+        matching.custom(
+            "contains 'must be declared by a top-level def statement'",
+            lambda message: "must be declared by a top-level def statement" in message,
+        ),
+    )
+
+def _test_builtin_extra_link_time_library(name):
+    util.helper_target(
+        _invalid_extra_link_time_library,
+        name = name + "/library",
+        builtin = True,
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_invalid_extra_link_time_library_impl,
+        target = name + "/library",
+        expect_failure = True,
+    )
+
+def _test_none_extra_link_time_library(name):
+    util.helper_target(
+        _invalid_extra_link_time_library,
+        name = name + "/library",
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_invalid_extra_link_time_library_impl,
+        target = name + "/library",
+        expect_failure = True,
+    )
+
+def _test_invalid_extra_link_time_library_impl(env, target):
+    env.expect.that_target(target).failures().contains_predicate(
+        matching.custom(
+            "contains 'build_library_func must be a Starlark function'",
+            lambda message: "build_library_func must be a Starlark function" in message,
+        ),
+    )
 
 def cc_common_tests(name):
     tests = [
@@ -684,10 +902,17 @@ def cc_common_tests(name):
     ]
     if bazel_features.cc.cc_common_is_in_rules_cc:
         tests.extend([
+            _test_top_level_extra_link_time_library,
+            _test_nested_extra_link_time_library,
+            _test_builtin_extra_link_time_library,
+            _test_none_extra_link_time_library,
             _test_strip_include_prefix_uses_virtual_includes_by_default,
             _test_strip_include_prefix_no_virtual_includes_when_enabled,
             _test_strip_include_prefix_with_include_prefix_uses_virtual_includes,
+            _test_strip_include_prefix_for_public_headers_uses_system_include_paths,
+            _test_strip_include_prefix_for_textual_headers_uses_system_include_paths,
             _test_strip_include_prefix_error_not_under_prefix,
+            _test_create_compilation_context_headers_contain_direct_headers,
         ])
     test_suite(
         name = name,

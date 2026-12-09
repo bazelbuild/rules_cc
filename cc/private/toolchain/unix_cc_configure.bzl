@@ -19,11 +19,11 @@ load(
     "auto_configure_fail",
     "auto_configure_warning",
     "auto_configure_warning_maybe",
+    "copy_file",
     "escape_string",
     "execute",
     "get_env_var",
     "get_starlark_list",
-    "resolve_labels",
     "split_escaped",
     "which",
     "write_builtin_include_directory_paths",
@@ -35,8 +35,13 @@ def _uniq(iterable):
     unique_elements = {element: None for element in iterable}
     return unique_elements.keys()
 
-def _generate_system_module_map(repository_ctx, dirs, script_path):
-    return execute(repository_ctx, [script_path] + dirs)
+def _generate_system_module_map(repository_ctx, dirs):
+    # The script has to be present on disk to be run.
+    script = "generate_system_module_map.sh"
+    repository_ctx.template(script, Label("@rules_cc//cc/private/toolchain:generate_system_module_map.sh"))
+    module_map = execute(repository_ctx, [repository_ctx.path(script)] + dirs)
+    repository_ctx.delete(script)
+    return module_map
 
 def _prepare_include_path(repo_ctx, path):
     """Resolve include path before outputting it into the crosstool.
@@ -58,6 +63,56 @@ def _prepare_include_path(repo_ctx, path):
     if path.startswith(repo_root):
         return path[len(repo_root):]
     return path
+
+def _get_target_libc(repository_ctx, cc, darwin, compile_opts):
+    """Detect the C standard library targeted by the compiler.
+
+    Returns one of the canonical names used by the config_settings in
+    @rules_cc//cc/libc if the C standard library is recognized and "unknown"
+    otherwise. Can be overridden via the BAZEL_TARGET_LIBC environment
+    variable.
+
+    Args:
+        repository_ctx: The repository context.
+        cc: Path of the compiler.
+        darwin: Whether the target platform is macOS.
+        compile_opts: User-configured C compile flags, which may affect the
+            targeted libc (e.g. via --sysroot or --target).
+    """
+    if darwin:
+        return "macosx"
+    libc = get_env_var(repository_ctx, "BAZEL_TARGET_LIBC", "", False)
+    if libc:
+        return escape_string(libc)
+
+    # Preprocessing any standard library header defines macros that identify
+    # most implementations.
+    repository_ctx.file("tools/cpp/detect_libc.c", "#include <string.h>\n")
+    result = repository_ctx.execute([cc] + compile_opts + ["-E", "-dM", "tools/cpp/detect_libc.c"])
+    if result.return_code == 0:
+        for macro, libc in [
+            # uClibc also defines __GLIBC__ for compatibility, so check for it
+            # first.
+            ("__UCLIBC__", "uclibc"),
+            ("__GLIBC__", "glibc"),
+            ("__BIONIC__", "bionic"),
+            ("__LLVM_LIBC__", "llvm-libc"),
+            ("__NetBSD__", "netbsd"),
+        ]:
+            if ("#define %s " % macro) in result.stdout:
+                return libc
+
+    # musl intentionally doesn't define an identifying macro, but is usually
+    # mentioned in the compiler's target triple.
+    result = repository_ctx.execute([cc] + compile_opts + ["-dumpmachine"])
+    if result.return_code == 0:
+        triple = result.stdout.strip()
+        if "musl" in triple:
+            return "musl"
+        if "android" in triple:
+            return "bionic"
+
+    return "unknown"
 
 def _find_tool(repository_ctx, tool, overridden_tools):
     """Find a tool for repository, taking overridden tools into account."""
@@ -166,7 +221,7 @@ def _is_linker_option_supported(repository_ctx, cc, force_linker_flags, option, 
 def _is_oso_prefix_supported(repository_ctx, ld):
     return repository_ctx.execute([ld, "-v", "-oso_prefix", "."]).return_code == 0
 
-def _find_linker_path(repository_ctx, cc, linker, is_clang):
+def _find_linker(repository_ctx, cc, linker, is_clang):
     """Checks if a given linker is supported by the C compiler.
 
     Args:
@@ -176,7 +231,8 @@ def _find_linker_path(repository_ctx, cc, linker, is_clang):
       is_clang: whether the compiler is known to be clang
 
     Returns:
-      String to put as value to -fuse-ld= flag, or None if linker couldn't be found.
+      A struct with the linker name or path and the flags that select it, or
+      None if the linker couldn't be found.
     """
     result = repository_ctx.execute([
         cc,
@@ -195,7 +251,7 @@ def _find_linker_path(repository_ctx, cc, linker, is_clang):
         return None
 
     if not is_clang:
-        return linker
+        return struct(path = linker, flags = ["-fuse-ld=" + linker])
 
     # Extract linker path from:
     # /usr/bin/clang ...
@@ -204,9 +260,22 @@ def _find_linker_path(repository_ctx, cc, linker, is_clang):
     # https://github.com/llvm/llvm-project/blob/85c78274358717e4d5d019a801decba5c1add484/clang/lib/Driver/Job.cpp#L207-L209
     invocations = [line for line in result.stderr.splitlines() if line.startswith(" \"")]
     if not invocations:
-        return linker
+        return struct(path = linker, flags = ["-fuse-ld=" + linker])
     linker_command = invocations[-1]
-    return linker_command.strip().split(" ")[0].strip("\"'")
+    linker_path = linker_command.strip().split(" ")[0].strip("\"'")
+
+    # Clang uses the -fuse-ld= value as the linker flavor. --ld-path= (Clang 12+)
+    # specifies the path without losing the flavor.
+    flags = ["-fuse-ld=" + linker, "--ld-path=" + linker_path]
+    result = repository_ctx.execute([
+        cc,
+        str(repository_ctx.path("tools/cpp/empty.cc")),
+        "-o",
+        "/dev/null",
+    ] + flags)
+    if result.return_code != 0:
+        return struct(path = linker_path, flags = ["-fuse-ld=" + linker_path])
+    return struct(path = linker_path, flags = flags)
 
 def _add_compiler_option_if_supported(repository_ctx, cc, option):
     """Returns `[option]` if supported, `[]` otherwise. Doesn't %-escape the option."""
@@ -275,11 +344,13 @@ def _coverage_flags(repository_ctx, darwin):
 def _is_clang(repository_ctx, cc):
     return "clang" in repository_ctx.execute([cc, "-v"]).stderr
 
+_GCC_VERSION_PREFIXES = ("gcc ", "gcc-")
+
 def _is_gcc(repository_ctx, cc):
     # GCC's version output uses the basename of argv[0] as the program name:
     # https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=gcc/gcc.cc;h=158461167951c1b9540322fb19be6a89d6da07fc;hb=HEAD#l8728
     cc_stdout = repository_ctx.execute([cc, "--version"]).stdout
-    if cc_stdout.startswith("gcc ") or cc_stdout.startswith("gcc-"):
+    if cc_stdout.startswith(_GCC_VERSION_PREFIXES):
         return True
 
     # As a fallback, also check specs output in case argv[0] was a symlink.
@@ -330,31 +401,23 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
         cpu_value: The CPU value.
         overridden_tools: A dictionary of overridden tools.
     """
-    paths = resolve_labels(repository_ctx, [
-        "@rules_cc//cc/private/toolchain:BUILD.tpl",
-        "@rules_cc//cc/private/toolchain:generate_system_module_map.sh",
-        "@rules_cc//cc/private/toolchain:armeabi_cc_toolchain_config.bzl",
-        "@rules_cc//cc/private/toolchain:unix_cc_toolchain_config.bzl",
-        "@rules_cc//cc/private/toolchain:linux_cc_wrapper.sh.tpl",
-        "@rules_cc//cc/private/toolchain:validate_static_library.sh.tpl",
-        "@rules_cc//cc/private/toolchain:osx_cc_wrapper.sh.tpl",
-        "@rules_cc//cc/private/toolchain:clang_deps_scanner_wrapper.sh.tpl",
-        "@rules_cc//cc/private/toolchain:gcc_deps_scanner_wrapper.sh.tpl",
-    ])
-
-    repository_ctx.symlink(
-        paths["@rules_cc//cc/private/toolchain:unix_cc_toolchain_config.bzl"],
+    copy_file(
+        repository_ctx,
+        Label("@rules_cc//cc/private/toolchain:unix_cc_toolchain_config.bzl"),
         "cc_toolchain_config.bzl",
     )
 
-    repository_ctx.symlink(
-        paths["@rules_cc//cc/private/toolchain:armeabi_cc_toolchain_config.bzl"],
+    copy_file(
+        repository_ctx,
+        Label("@rules_cc//cc/private/toolchain:armeabi_cc_toolchain_config.bzl"),
         "armeabi_cc_toolchain_config.bzl",
     )
 
     repository_ctx.file("tools/cpp/empty.cc", "int main() {}")
     darwin = cpu_value.startswith("darwin")
     bsd = cpu_value == "freebsd" or cpu_value == "openbsd"
+    if bsd:
+        fail("FreeBSD / OpenBSD should use bsd_cc_toolchain_config.bzl")
 
     cc = _find_generic(repository_ctx, "gcc", "CC", overridden_tools)
     is_clang = _is_clang(repository_ctx, cc)
@@ -433,7 +496,7 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
     if "nm" in tool_paths and "c++filt" in tool_paths:
         repository_ctx.template(
             "validate_static_library.sh",
-            paths["@rules_cc//cc/private/toolchain:validate_static_library.sh.tpl"],
+            Label("@rules_cc//cc/private/toolchain:validate_static_library.sh.tpl"),
             {
                 "%{c++filt}": escape_string(str(repository_ctx.path(tool_paths["c++filt"]))),
                 # Certain weak symbols are otherwise listed with type T in the output of nm on macOS.
@@ -448,7 +511,7 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
     )
     repository_ctx.template(
         "cc_wrapper.sh",
-        paths[cc_wrapper_src],
+        Label(cc_wrapper_src),
         {
             "%{cc}": escape_string(str(cc)),
             "%{env}": escape_string(get_env(repository_ctx)),
@@ -459,13 +522,14 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
     )
     deps_scanner = "cpp-module-deps-scanner_not_found"
     if is_clang:
-        cc_str = str(cc)
-        path_arr = cc_str.split("/")[:-1]
-        path_arr.append("clang-scan-deps")
-        deps_scanner = "/".join(path_arr)
+        sibling_deps_scanner = repository_ctx.path(cc).dirname.get_child("clang-scan-deps")
+        if sibling_deps_scanner.exists:
+            deps_scanner = str(sibling_deps_scanner)
+        else:
+            deps_scanner = which(repository_ctx, "clang-scan-deps", deps_scanner)
     repository_ctx.template(
         "deps_scanner_wrapper.sh",
-        paths[deps_scanner_wrapper_src],
+        Label(deps_scanner_wrapper_src),
         {
             "%{cc}": escape_string(str(cc)),
             "%{deps_scanner}": escape_string(deps_scanner),
@@ -493,9 +557,9 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
         False,
     ), ":")
 
-    gold_or_lld_linker_path = (
-        _find_linker_path(repository_ctx, cc, "lld", is_clang) or
-        _find_linker_path(repository_ctx, cc, "gold", is_clang)
+    linker = (
+        _find_linker(repository_ctx, cc, "lld", is_clang) or
+        _find_linker(repository_ctx, cc, "gold", is_clang)
     )
     cc_path = repository_ctx.path(cc)
     if not str(cc_path).startswith(str(repository_ctx.path(".")) + "/"):
@@ -504,18 +568,23 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
     else:
         # cc is inside the repository, don't set -B.
         bin_search_flags = []
-    if not gold_or_lld_linker_path:
+    if not linker:
         ld_path = repository_ctx.path(tool_paths["ld"])
         if ld_path.dirname != cc_path.dirname:
-            bin_search_flags.append("-B" + str(ld_path.dirname))
+            bin_search_flags.append("-B" + escape_string(str(ld_path.dirname)))
+    elif not linker.path.startswith("/"):
+        ld_binary = repository_ctx.which("ld." + linker.path) or repository_ctx.which(linker.path)
+        if ld_binary:
+            ld_path = repository_ctx.path(ld_binary)
+            if ld_path.dirname != cc_path.dirname:
+                bin_search_flags.append("-B" + escape_string(str(ld_path.dirname)))
     force_linker_flags = []
-    if gold_or_lld_linker_path:
-        force_linker_flags.append("-fuse-ld=" + gold_or_lld_linker_path)
+    if linker:
+        force_linker_flags.extend(linker.flags)
 
     # TODO: It's unclear why these flags aren't added on macOS.
     if bin_search_flags and not darwin:
         force_linker_flags.extend(bin_search_flags)
-    use_libcpp = darwin or bsd
     is_as_needed_supported = _is_linker_option_supported(
         repository_ctx,
         cc,
@@ -530,7 +599,7 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
         "-Wl,--push-state",
         "--push-state",
     )
-    if use_libcpp:
+    if darwin:
         bazel_default_libs = ["-lc++", "-lm"]
     else:
         bazel_default_libs = ["-lstdc++", "-lm"]
@@ -608,7 +677,6 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
         repository_ctx.file("module.modulemap", _generate_system_module_map(
             repository_ctx,
             builtin_include_directories,
-            paths["@rules_cc//cc/private/toolchain:generate_system_module_map.sh"],
         ))
     extra_flags_per_feature = {}
     if is_clang:
@@ -630,7 +698,7 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
     write_builtin_include_directory_paths(repository_ctx, cc, builtin_include_directories)
     repository_ctx.template(
         "BUILD",
-        paths["@rules_cc//cc/private/toolchain:BUILD.tpl"],
+        Label("@rules_cc//cc/private/toolchain:BUILD.tpl"),
         # @unsorted-dict-items
         {
             "%{abi_libc_version}": escape_string(get_env_var(
@@ -770,12 +838,7 @@ def configure_unix_toolchain(repository_ctx, cpu_value, overridden_tools):
                 cpu_value,
                 False,
             )),
-            "%{target_libc}": "macosx" if darwin else escape_string(get_env_var(
-                repository_ctx,
-                "BAZEL_TARGET_LIBC",
-                "local",
-                False,
-            )),
+            "%{target_libc}": _get_target_libc(repository_ctx, cc, darwin, all_compile_opts + conly_opts),
             "%{target_system_name}": escape_string(get_env_var(
                 repository_ctx,
                 "BAZEL_TARGET_SYSTEM",

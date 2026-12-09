@@ -17,6 +17,7 @@
 load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/common:cc_helper.bzl", "cc_helper")
 load("//cc/common:semantics.bzl", "semantics")
+load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
 load("//cc/private/rules_impl/fdo:fdo_context.bzl", "create_fdo_context")
 load("//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
 load("//cc/toolchains:cc_toolchain_info.bzl", "ActionTypeSetInfo", "FeatureSetInfo", "ToolConfigInfo")
@@ -85,10 +86,6 @@ def _single_file(ctx, attr_name):
     return None
 
 def _attributes(ctx):
-    grep_includes = None
-    if not semantics.is_bazel:
-        grep_includes = _single_file(ctx, "_grep_includes")
-
     latebound_libc = _latebound_libc(ctx, "libc_top", "_libc_top")
 
     if ctx.attr.toolchain_config:
@@ -146,7 +143,10 @@ def _attributes(ctx):
         supports_header_parsing = ctx.attr.supports_header_parsing,
         all_files = all_files,
         link_dynamic_library_tool = ctx.file._link_dynamic_library_tool,
-        grep_includes = grep_includes,
+        grep_includes = _single_file(ctx, "grep_includes"),
+        grep_includes_execution_platform = (
+            None if semantics.is_bazel else _cc_internal.exec_group_execution_platform(ctx, "grep_includes")
+        ),
         aggregate_ddi = _single_file(ctx, "_aggregate_ddi"),
         generate_modmap = _single_file(ctx, "_generate_modmap"),
         module_map = ctx.attr.module_map,
@@ -199,6 +199,9 @@ def _cc_toolchain_impl(ctx):
 cc_toolchain = rule(
     implementation = _cc_toolchain_impl,
     fragments = ["cpp"],
+    exec_groups = {
+        "grep_includes": exec_group(),
+    },
     doc = """
 <p>Represents a C++ toolchain.</p>
 
@@ -308,6 +311,7 @@ Collection of all cc_toolchain artifacts required for dwp actions.""",
 Collection of all cc_toolchain artifacts required for coverage actions. If not specified,
 all_files are used.""",
         ),
+        "grep_includes": semantics.get_grep_includes(),
         "libc_top": attr.label(
             # TODO(b/78578234): Make this the default and remove the late-bound versions.
             allow_files = False,
@@ -358,14 +362,13 @@ The label of the rule providing <code>cc_toolchain_config_info</code>.""",
         "_libc_top": attr.label(
             default = configuration_field(fragment = "cpp", name = "libc_top"),
         ),
-        "_grep_includes": semantics.get_grep_includes(),
         "_interface_library_builder": attr.label(
-            default = "@bazel_tools//tools/cpp:interface_library_builder",
+            default = "//cc/private/toolchain:interface_library_builder",
             allow_single_file = True,
             cfg = "exec",
         ),
         "_link_dynamic_library_tool": attr.label(
-            default = "@bazel_tools//tools/cpp:link_dynamic_library",
+            default = "//cc/private/toolchain:link_dynamic_library",
             allow_single_file = True,
             cfg = "exec",
         ),

@@ -16,6 +16,8 @@ All build variables we create for various `CppCompileAction`s
 """
 
 load("//cc/common:cc_helper_internal.bzl", "extensions", "get_fdo_build_stamp", "get_linkstamp_stamps", _PRIVATE_STARLARKIFICATION_ALLOWLIST = "PRIVATE_STARLARKIFICATION_ALLOWLIST")
+load("//cc/common:feature_names.bzl", "feature_names")
+load("//cc/private:cc_info.bzl", "get_module_map_name")
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
 load("//cc/private/rules_impl:native_cc_common.bzl", _cc_common_internal = "native_cc_common")
 
@@ -106,7 +108,9 @@ def create_compile_variables(
         add_legacy_cxx_options = False,  # buildifier: disable=unused-variable
         variables_extension = {},
         strip_opts = _UNBOUND,
-        input_file = _UNBOUND):
+        input_file = _UNBOUND,
+        cpp_module_map = None,
+        direct_module_maps = depset()):
     """Returns variables used for compilation actions.
 
     Args:
@@ -136,6 +140,9 @@ def create_compile_variables(
         variables_extension: A dictionary of additional variables used by compile actions.
         strip_opts: (Private API)
         input_file: (Private API)
+        cpp_module_map: Optional CppModuleMap of the target being compiled, used to populate
+            module_name and module_map_file build variables when module_maps is enabled.
+        direct_module_maps: Depset of direct dependency module map files.
 
     Returns:
       (CcToolchainVariables) common compile build variables
@@ -146,9 +153,9 @@ def create_compile_variables(
         strip_opts = []
     if input_file == _UNBOUND:
         input_file = None
-    if (use_pic and not feature_configuration.is_enabled("pic") and not feature_configuration.is_enabled("supports_pic")):
+    if (use_pic and not feature_configuration.is_enabled(feature_names.PIC) and not feature_configuration.is_enabled(feature_names.SUPPORTS_PIC)):
         fail("PIC compilation is requested but the toolchain does not support it " +
-             "(feature named 'supports_pic' is not enabled)")
+             "(feature named '{}' is not enabled)".format(feature_names.SUPPORTS_PIC))
 
     cpp_configuration = cc_toolchain._cpp_configuration
     fdo_context = cc_toolchain._fdo_context
@@ -165,6 +172,8 @@ def create_compile_variables(
         system_include_dirs = system_include_directories or depset(),
         framework_include_dirs = framework_include_directories or depset(),
         defines = preprocessor_defines or depset(),
+        cpp_module_map = cpp_module_map if feature_configuration.is_enabled(feature_names.MODULE_MAPS) else None,
+        direct_module_maps = direct_module_maps,
     )
 
     additional_build_variables = {}
@@ -173,7 +182,6 @@ def create_compile_variables(
         additional_build_variables["input_file"] = input_file
 
     variables = get_specific_compile_build_variables(
-        feature_configuration,
         use_pic = use_pic,
         source_file = source_file,
         output_file = output_file,
@@ -207,6 +215,8 @@ def setup_common_compile_build_variables(
         defines = cc_compilation_context.defines,
         local_defines = cc_compilation_context.local_defines,
         external_include_dirs = cc_compilation_context.external_includes,
+        cpp_module_map = cc_compilation_context._module_map if feature_configuration.is_enabled(feature_names.MODULE_MAPS) else None,
+        direct_module_maps = cc_compilation_context._direct_module_maps,
     )
     return _cc_internal.combine_cc_toolchain_variables(cc_toolchain._build_variables, common_vars)
 
@@ -225,12 +235,19 @@ def _setup_common_compile_build_variables_internal(
         framework_include_dirs = depset(),
         defines = depset(),
         local_defines = depset(),
-        external_include_dirs = depset()):
+        external_include_dirs = depset(),
+        cpp_module_map = None,
+        direct_module_maps = depset()):
     result = {}
 
-    if feature_configuration.is_enabled("use_header_modules"):
-        result[_VARS.MODULE_FILES] = []
-    if feature_configuration.is_requested("system_include_paths"):
+    if cpp_module_map:
+        result[_VARS.MODULE_NAME] = get_module_map_name(cpp_module_map)
+        result[_VARS.MODULE_MAP_FILE] = cpp_module_map.file
+        result[_VARS.DEPENDENT_MODULE_MAP_FILES] = direct_module_maps
+
+    if feature_configuration.is_enabled(feature_names.USE_HEADER_MODULES):
+        result[_VARS.MODULE_FILES] = ()
+    if feature_configuration.is_requested(feature_names.SYSTEM_INCLUDE_PATHS):
         result[_VARS.INCLUDE_PATHS] = include_dirs
         result[_VARS.SYSTEM_INCLUDE_PATHS] = depset(transitive = [system_include_dirs, local_includes])
     else:
@@ -271,7 +288,6 @@ def _setup_common_compile_build_variables_internal(
 # Note: this method is side-effect free, callers should add fdo inputs to
 # cc_compile_action_builder themselves
 def get_specific_compile_build_variables(
-        feature_configuration,
         use_pic,
         source_file = None,
         output_file = None,
@@ -285,15 +301,13 @@ def get_specific_compile_build_variables(
         thinlto_output_object_file = None,
         using_fission = False,
         code_coverage_enabled = False,
-        cpp_module_map = None,
-        direct_module_maps = depset(),
+        module_name = None,
         user_compile_flags = [],
         additional_build_variables = {},
         fdo_build_variables = {}):
     """Creates a CcToolchainVariables instance
 
     Args:
-        feature_configuration: (FeatureConfiguration)
         use_pic: (bool)
         source_file: (File)
         output_file: (File)
@@ -307,8 +321,8 @@ def get_specific_compile_build_variables(
         thinlto_output_object_file: (File)
         using_fission: (bool)
         code_coverage_enabled: (bool)
-        cpp_module_map: (File)
-        direct_module_maps: (depset[File])
+        module_name: (str) Overrides the module name set by
+            setup_common_compile_build_variables.
         user_compile_flags: (list[str])
         additional_build_variables: (dict{str,str})
         fdo_build_variables: (dict{str,str})
@@ -318,10 +332,8 @@ def get_specific_compile_build_variables(
     """
     result = {}
 
-    if feature_configuration.is_enabled("module_maps") and cpp_module_map:
-        result[_VARS.MODULE_NAME] = cpp_module_map.name
-        result[_VARS.MODULE_MAP_FILE] = cpp_module_map.file
-        result[_VARS.DEPENDENT_MODULE_MAP_FILES] = direct_module_maps
+    if module_name:
+        result[_VARS.MODULE_NAME] = module_name
 
     result[_VARS.USER_COMPILE_FLAGS] = _cc_internal.intern_string_sequence_variable_value(user_compile_flags)
     if source_file:
@@ -337,13 +349,11 @@ def get_specific_compile_build_variables(
     if diagnostics_file:
         result[_VARS.SERIALIZED_DIAGNOSTICS_FILE] = diagnostics_file
 
-    if gcno_file:
-        result[_VARS.GCOV_GCNO_FILE] = gcno_file
-    elif code_coverage_enabled:
-        # TODO: Blaze currently uses `gcov_gcno_file` to detect if code coverage
-        # is enabled. It should use a different signal.
-        result[_VARS.GCOV_GCNO_FILE] = ""
-
+    if code_coverage_enabled:
+        # TODO: Blaze currently uses the presence of `gcov_gcno_file` to detect if the current
+        # target is instrumented for coverage, so it has to be set even if no .gcno file is
+        # generated. It should use the `coverage_instrumented` feature instead.
+        result[_VARS.GCOV_GCNO_FILE] = gcno_file if gcno_file else ""
     if dwo_file:
         result[_VARS.PER_OBJECT_DEBUG_INFO_FILE] = dwo_file
     if using_fission:
@@ -443,9 +453,9 @@ def _setup_fdo_build_variables(
         cs_fdo_instrument):
     """Populates FDO build variables."""
     variables = {}
-    if feature_configuration.is_enabled("fdo_instrument"):
+    if feature_configuration.is_enabled(feature_names.FDO_INSTRUMENT):
         variables["fdo_instrument_path"] = fdo_instrument
-    if feature_configuration.is_enabled("cs_fdo_instrument"):
+    if feature_configuration.is_enabled(feature_names.CS_FDO_INSTRUMENT):
         variables["cs_fdo_instrument_path"] = cs_fdo_instrument
 
     if not (getattr(fdo_context, "branch_fdo_profile", None) or
@@ -476,16 +486,24 @@ def _setup_fdo_build_variables(
 
     if (branch_fdo_profile and
         auxiliary_fdo_inputs_list and
-        (
-            feature_configuration.is_enabled("autofdo") or
-            feature_configuration.is_enabled("xbinaryfdo") or
-            (
-                feature_configuration.is_enabled("fdo_optimize") and
-                branch_fdo_profile.branch_fdo_mode in ("llvm_fdo", "llvm_cs_fdo")
-            )
-        )):
+        _uses_branch_fdo_profile(branch_fdo_profile.branch_fdo_mode, feature_configuration)):
         variables["fdo_profile_path"] = branch_fdo_profile.profile_artifact.path
     return variables
+
+def _uses_branch_fdo_profile(branch_fdo_mode, feature_configuration):
+    """Returns whether the enabled features consume the branch FDO profile.
+
+    The profile is only passed to compile actions (as `fdo_profile_path` and as
+    an input) when the toolchain feature that reads it is enabled.
+    """
+    if feature_configuration.is_enabled(feature_names.AUTOFDO):
+        return True
+    if feature_configuration.is_enabled(feature_names.XBINARYFDO):
+        return True
+    if (feature_configuration.is_enabled(feature_names.FDO_OPTIMIZE) and
+        branch_fdo_mode in ("llvm_fdo", "llvm_cs_fdo")):
+        return True
+    return False
 
 def _get_auxiliary_fdo_inputs_list(
         cc_toolchain,
@@ -514,8 +532,10 @@ def _get_auxiliary_fdo_inputs_list(
 
     branch_fdo_profile = getattr(fdo_context, "branch_fdo_profile", None)
 
-    # If --fdo_optimize was not specified, we don't have any additional inputs.
-    if branch_fdo_profile:
+    # Only add the profile when the enabled features read it, matching the
+    # condition under which `fdo_profile_path` is set.
+    if (branch_fdo_profile and
+        _uses_branch_fdo_profile(branch_fdo_profile.branch_fdo_mode, feature_configuration)):
         auxiliary_inputs.append(branch_fdo_profile.profile_artifact)
 
     return auxiliary_inputs
@@ -534,8 +554,8 @@ def _should_pass_propeller_profiles(
         return False
 
     # Don't pass Propeller input files if they have no effect (i.e. for ThinLTO).
-    return (not feature_configuration.is_enabled("thin_lto") or
-            feature_configuration.is_enabled("propeller_optimize_thinlto_compile_actions"))
+    return (not feature_configuration.is_enabled(feature_names.THIN_LTO) or
+            feature_configuration.is_enabled(feature_names.PROPELLER_OPTIMIZE_THINLTO_COMPILE_ACTIONS))
 
 def get_linkstamp_compile_variables(
         source_file,
@@ -625,3 +645,5 @@ def _compute_all_linkstamp_defines(
         additional_linkstamp_defines = additional_linkstamp_defines,
     )
     return _stamps_to_defines(stamps)
+
+COMPILE_BUILD_VARIABLES = _VARS

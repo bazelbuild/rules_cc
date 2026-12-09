@@ -3,6 +3,22 @@ load("//cc/toolchains/impl:variables.bzl", "cc_builtin_variables", "cc_variable"
 package(default_visibility = ["//visibility:public"])
 
 cc_variable(
+    name = "cpp_module_modmap_file",
+    actions = [
+        "//cc/toolchains/actions:cpp_compile",
+        "//cc/toolchains/actions:cpp20_module_compile",
+        "//cc/toolchains/actions:cpp20_module_codegen",
+    ],
+    type = types.option(types.file),
+)
+
+cc_variable(
+    name = "cpp_module_output_file",
+    actions = ["//cc/toolchains/actions:cpp20_module_compile"],
+    type = types.option(types.file),
+)
+
+cc_variable(
     name = "cs_fdo_instrument_path",
     actions = [
         "//cc/toolchains/actions:link_actions",
@@ -19,19 +35,29 @@ cc_variable(
 
 cc_variable(
     name = "dependency_file",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_actions",
+    ],
     type = types.option(types.file),
 )
 
 cc_variable(
     name = "dependent_module_map_files",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp_module_deps_scanning",
+    ],
     type = types.option(types.list(types.file)),
 )
 
 cc_variable(
     name = "external_include_paths",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
+        "//cc/toolchains/actions:cpp_module_deps_scanning",
+    ],
     type = types.option(types.list(types.directory)),
 )
 
@@ -306,13 +332,19 @@ cc_variable(
 
 cc_variable(
     name = "module_map_file",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp_module_deps_scanning",
+    ],
     type = types.option(types.file),
 )
 
 cc_variable(
     name = "module_name",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp_module_deps_scanning",
+    ],
     type = types.option(types.string),
 )
 
@@ -424,6 +456,7 @@ cc_variable(
     name = "output_file",
     actions = [
         "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_actions",
         "//cc/toolchains/actions:strip",
     ],
     type = types.option(types.file),
@@ -437,13 +470,19 @@ cc_variable(
 
 cc_variable(
     name = "per_object_debug_info_file",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_codegen",
+    ],
     type = types.option(types.file),
 )
 
 cc_variable(
     name = "pic",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_actions",
+    ],
     type = types.option(types.void),
 )
 
@@ -485,7 +524,10 @@ cc_variable(
 
 cc_variable(
     name = "source_file",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_actions",
+    ],
     type = types.option(types.file),
 )
 
@@ -566,7 +608,10 @@ cc_variable(
 
 cc_variable(
     name = "user_compile_flags",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_actions",
+    ],
     type = types.option(types.list(types.string)),
 )
 
@@ -581,6 +626,8 @@ cc_builtin_variables(
     srcs = [
         ":attr_linkopts",
         ":cc_library_exec_paths",
+        ":cpp_module_modmap_file",
+        ":cpp_module_output_file",
         ":cs_fdo_instrument_path",
         ":def_file_path",
         ":dep_linkopts",

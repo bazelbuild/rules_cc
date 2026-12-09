@@ -165,6 +165,7 @@ transitive deps) are only used for compilation of this library, and not librarie
 depend on it. Libraries specified with <code>implementation_deps</code> are still linked
 in binary targets that depend on this library."""),
         },
+        common_attrs.APPLE_VENDOR,
         common_attrs.ALWAYSLINK_RULE,
         common_attrs.COMPILING_RULE,
         common_attrs.COMPILE_DEPENDENCY_RULE,
@@ -173,6 +174,9 @@ in binary targets that depend on this library."""),
         common_attrs.SDK_FRAMEWORK_DEPENDER_RULE,
     ),
     fragments = ["objc", "cpp"],
+    exec_groups = {
+        "cpp_compile": exec_group(toolchains = use_cc_toolchain()),
+    },
     toolchains = use_cc_toolchain() + cc_semantics.get_runtimes_toolchain(),
     provides = [CcInfo],
 )

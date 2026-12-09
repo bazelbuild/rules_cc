@@ -158,12 +158,35 @@ def get_legacy_features(ctx, platform, existing_feature_names, linker_tool_path)
                     ACTION_NAMES.c_compile,
                     ACTION_NAMES.cpp_compile,
                     ACTION_NAMES.cpp_module_codegen,
+                    ACTION_NAMES.lto_backend,
                     ACTION_NAMES.preprocess_assemble,
                 ],
                 flag_groups = [flag_group(
                     expand_if_available = "per_object_debug_info_file",
                     flags = ["-gsplit-dwarf", "-g"],
                 )],
+            )],
+        ))
+
+    if "exec_cfg" not in existing_feature_names:
+        result.append(feature(
+            name = "exec_cfg",
+            flag_sets = [flag_set(
+                actions = [
+                    ACTION_NAMES.assemble,
+                    ACTION_NAMES.c_compile,
+                    ACTION_NAMES.clif_match,
+                    ACTION_NAMES.cpp_compile,
+                    ACTION_NAMES.cpp_header_parsing,
+                    ACTION_NAMES.cpp_module_codegen,
+                    ACTION_NAMES.cpp_module_compile,
+                    ACTION_NAMES.linkstamp_compile,
+                    ACTION_NAMES.lto_backend,
+                    ACTION_NAMES.objc_compile,
+                    ACTION_NAMES.objcpp_compile,
+                    ACTION_NAMES.preprocess_assemble,
+                ],
+                flag_groups = [flag_group(flags = ["-g0"])],
             )],
         ))
 
@@ -969,6 +992,11 @@ def get_legacy_features(ctx, platform, existing_feature_names, linker_tool_path)
                 )],
             )],
         ))
+
+    if "coverage_enabled" not in existing_feature_names:
+        result.append(feature(name = "coverage_enabled"))
+    if "coverage_instrumented" not in existing_feature_names:
+        result.append(feature(name = "coverage_instrumented"))
 
     if "coverage" not in existing_feature_names:
         result.extend([

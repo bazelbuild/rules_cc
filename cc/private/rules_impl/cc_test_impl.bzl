@@ -16,10 +16,9 @@
 
 load("//cc/common:cc_helper.bzl", "cc_helper")
 load("//cc/common:semantics.bzl", "semantics")
+load("//cc/private:toolchain_types.bzl", "CC_TEST_RUNNER_TOOLCHAIN_TYPE")
 load(":cc_binary_impl.bzl", "cc_binary_impl")
 load(":function_providing_rule.bzl", "wrap_starlark_function")
-
-_CC_TEST_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:test_runner_toolchain_type"
 
 def _legacy_cc_test_impl(ctx):
     binary_info, providers = cc_binary_impl(ctx, [])
@@ -53,7 +52,7 @@ def _legacy_cc_test_impl(ctx):
 
 def _impl(ctx):
     semantics.validate(ctx, "cc_test")
-    cc_test_toolchain = ctx.exec_groups["test"].toolchains[_CC_TEST_TOOLCHAIN_TYPE]
+    cc_test_toolchain = ctx.exec_groups["test"].toolchains[CC_TEST_RUNNER_TOOLCHAIN_TYPE]
     if cc_test_toolchain:
         cc_test_info = cc_test_toolchain.cc_test_info
     else:

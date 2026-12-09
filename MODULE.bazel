@@ -4,7 +4,8 @@ module(
     compatibility_level = 1,
 )
 
-bazel_dep(name = "bazel_features", version = "1.50.0")
+bazel_dep(name = "apple_support", version = "2.9.1")
+bazel_dep(name = "bazel_features", version = "1.55.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.0")
 bazel_dep(name = "platforms", version = "0.0.10")
 bazel_dep(name = "protobuf", version = "27.0", repo_name = "com_google_protobuf")
@@ -12,15 +13,17 @@ bazel_dep(name = "protobuf", version = "27.0", repo_name = "com_google_protobuf"
 cc_configure = use_extension("//cc:extensions.bzl", "cc_configure_extension")
 use_repo(cc_configure, "local_config_cc", "local_config_cc_toolchains")
 
+apple_cc_configure = use_extension("@apple_support//crosstool:setup.bzl", "apple_cc_configure_extension")
+use_repo(apple_cc_configure, "local_config_apple_cc_toolchains")
+
 register_toolchains(
     "@local_config_cc_toolchains//:all",
+    "@local_config_apple_cc_toolchains//:all",
     "//cc/private/toolchain/test:default_test_runner_toolchain",
 )
 
 bazel_dep(name = "rules_shell", version = "0.2.0", dev_dependency = True)
-
-bazel_dep(name = "rules_python", version = "1.7.0")
-
+bazel_dep(name = "rules_python", version = "2.0.0", dev_dependency = True)
 bazel_dep(name = "googletest", version = "1.17.0", dev_dependency = True)
 single_version_override(
     module_name = "googletest",
@@ -35,14 +38,14 @@ local_path_override(
     path = "tests/builtins_bzl/cc/cc_shared_library/test2",
 )
 
-# Required commit 2c30bc1e "Add is_empty() and is_not_empty() assertions to CollectionSubject"
-# TODO: pzembrod - Change to a released version again when the commit is in a release.
+# Require added functions to assertion subjects that are not yet released."
+# TODO: pzembrod - Change to a released version again when a new version has been released.
 bazel_dep(name = "rules_testing", dev_dependency = True)
 archive_override(
     module_name = "rules_testing",
-    integrity = "sha256-cr6LqrpM60hzy/jr8j3Q3V286Cl4fEhrHnRokSYGjtU=",
-    strip_prefix = "rules_testing-c30bc1eda772d837997d03515d30ac3f6b70c3bf",
-    urls = ["https://github.com/bazelbuild/rules_testing/archive/c30bc1eda772d837997d03515d30ac3f6b70c3bf.tar.gz"],
+    integrity = "sha256-rmg720edQlN+fg3IAWxQD6Ml5BrxK4C2GISJUvxEHng=",
+    strip_prefix = "rules_testing-8ea02d6b890c54cbe2d5e78cefa626bc7d53571a",
+    urls = ["https://github.com/bazelbuild/rules_testing/archive/8ea02d6b890c54cbe2d5e78cefa626bc7d53571a.tar.gz"],
 )
 
 bazel_dep(name = "stardoc", version = "0.8.0", dev_dependency = True)

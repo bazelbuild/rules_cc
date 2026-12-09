@@ -24,6 +24,7 @@
   ? "-//tests/cc/common:test_runtime_dynamic_libraries_copy_behavior" # known bug, see https://github.com/bazelbuild/rules_cc/pull/623
   ? "-//tests/strip_include_prefix:test_include_textual"  # Not supported in bazel <9.
   ? "-//tests/builtins_bzl/..." # Only intended to work at HEAD
+  ? "-//tests/cc/bazel/extension_support/..." # Not supported in Bazel 7
 
 .build_targets_bazel_less_than_9: &build_targets_bazel_less_than_9
   <<: *build_targets
@@ -58,26 +59,26 @@
     build_targets:
       - "//..."
 
-
-buildifier:
-  version: latest
+buildifier: 8.5.1
 
 tasks:
-  ubuntu2004_docs:
+  ubuntu_docs:
     name: Docs
-    platform: ubuntu2004
+    platform: ubuntu2404
     build_targets:
       - "//docs/..."
     test_targets:
       - "//docs/..."
 
 # Bazel@HEAD
-  ubuntu2004_head:
-    name: Ubuntu 20.04 (Bazel HEAD)
+  ubuntu_head:
+    name: Ubuntu (Bazel HEAD)
     bazel: last_green
-    platform: ubuntu2004
+    platform: ubuntu2404
     build_targets: *build_targets
     test_targets: *test_targets
+    coverage_flags: *common_coverage_flags
+    coverage_targets: *coverage_targets
   macos_intel_head:
     name: MacOS Intel (Bazel HEAD)
     bazel: last_green
@@ -88,6 +89,8 @@ tasks:
     build_targets: *build_targets
     test_targets: *test_targets
     test_flags: *macos_test_flags
+    coverage_flags: *common_coverage_flags
+    coverage_targets: *coverage_targets
   macos_head:
     name: MacOS (Bazel HEAD)
     bazel: last_green
@@ -95,6 +98,8 @@ tasks:
     build_targets: *build_targets
     test_targets: *test_targets
     test_flags: *macos_test_flags
+    coverage_flags: *common_coverage_flags
+    coverage_targets: *coverage_targets
   windows_head:
     name: Windows (Bazel HEAD)
     bazel: last_green
@@ -102,12 +107,14 @@ tasks:
     build_targets: *build_targets
     test_targets: *test_targets
     test_flags: *windows_test_flags
+    coverage_flags: *windows_coverage_flags
+    coverage_targets: *coverage_targets
 
   # Bazel@rolling
-  ubuntu2004_rolling:
-    name: Ubuntu 20.04 (Bazel rolling)
+  ubuntu_rolling:
+    name: Ubuntu (Bazel rolling)
     bazel: rolling
-    platform: ubuntu2004
+    platform: ubuntu2404
     build_targets: *build_targets
     test_targets: *test_targets
     coverage_flags: *common_coverage_flags
@@ -144,10 +151,10 @@ tasks:
     coverage_targets: *coverage_targets
 
 # Bazel 7
-  ubuntu2004_bazel_7:
-    name: Ubuntu 20.04 (Bazel 7)
+  ubuntu_bazel_7:
+    name: Ubuntu (Bazel 7)
     bazel: 7.x
-    platform: ubuntu2004
+    platform: ubuntu2404
     build_targets: *build_targets_bazel_less_than_9
     test_targets: *test_targets_bazel_less_than_9
     coverage_flags: *common_coverage_flags
@@ -185,10 +192,10 @@ tasks:
     test_flags: *windows_test_flags
 
 # Bazel 8
-  ubuntu2004_bazel_8:
-    name: Ubuntu 20.04 (Bazel 8)
+  ubuntu_bazel_8:
+    name: Ubuntu (Bazel 8)
     bazel: 8.x
-    platform: ubuntu2004
+    platform: ubuntu2404
     build_targets: *build_targets_bazel_less_than_9
     test_targets: *test_targets_bazel_less_than_9
     coverage_flags: *common_coverage_flags
@@ -222,15 +229,15 @@ tasks:
     coverage_targets: *test_targets_bazel_less_than_9
 
 # Bazel 9
-  ubuntu2004:
-    name: Ubuntu 20.04 (Bazel 9)
+  ubuntu_bazel_9:
+    name: Ubuntu (Bazel 9)
     bazel: 9.x
-    platform: ubuntu2004
+    platform: ubuntu2404
     build_targets: *build_targets
     test_targets: *test_targets
     coverage_flags: *common_coverage_flags
     coverage_targets: *coverage_targets
-  macos_intel:
+  macos_intel_bazel_9:
     name: MacOS Intel (Bazel 9)
     bazel: 9.x
     platform: macos
@@ -239,7 +246,7 @@ tasks:
     test_flags: *macos_test_flags
     coverage_flags: *common_coverage_flags
     coverage_targets: *coverage_targets
-  macos:
+  macos_bazel_9:
     name: MacOS (Bazel 9)
     bazel: 9.x
     platform: macos_arm64
@@ -248,19 +255,76 @@ tasks:
     test_flags: *macos_test_flags
     coverage_flags: *common_coverage_flags
     coverage_targets: *coverage_targets
-  windows:
+  windows_bazel_9:
     name: Windows (Bazel 9)
     bazel: 9.x
+    platform: windows
     build_targets: *build_targets
     test_targets: *test_targets
     test_flags: *windows_test_flags
     coverage_flags: *windows_coverage_flags
     coverage_targets: *test_targets
 
-  ubuntu_bzlmod:
-    name: Ubuntu 20.04 (Bazel 9, bzlmod)
+# Bazel 10
+  ubuntu_bazel_10:
+    name: Ubuntu (Bazel 10)
+    bazel: 10.*  # TODO(pzembrod): Change to 10.x after 10.0.0 is released. Same for other jobs.
+    platform: ubuntu2404
+    build_targets: *build_targets
+    test_targets: *test_targets
+    coverage_flags: *common_coverage_flags
+    coverage_targets: *coverage_targets
+  macos_intel_bazel_10:
+    name: MacOS Intel (Bazel 10)
+    bazel: 10.*
+    platform: macos
+    environment:
+      ANDROID_HOME: ""
+      ANDROID_NDK_HOME: ""
+    build_targets: *build_targets
+    test_targets: *test_targets
+    test_flags: *macos_test_flags
+    coverage_flags: *common_coverage_flags
+    coverage_targets: *coverage_targets
+  macos_bazel_10:
+    name: MacOS (Bazel 10)
+    bazel: 10.*
+    platform: macos_arm64
+    build_targets: *build_targets
+    test_targets: *test_targets
+    test_flags: *macos_test_flags
+    coverage_flags: *common_coverage_flags
+    coverage_targets: *coverage_targets
+  windows_bazel_10:
+    name: Windows (Bazel 10)
+    bazel: 10.*
+    platform: windows
+    build_targets: *build_targets
+    test_targets: *test_targets
+    test_flags: *windows_test_flags
+    coverage_flags: *windows_coverage_flags
+    coverage_targets: *test_targets
+
+  # Same target set as the `windows` task, with the auto-configured toolchain
+  # switched over to clang-cl.exe/lld-link.exe/llvm-lib.exe instead of MSVC.
+  # //tests/compiler_settings static_asserts that the toolchain's declared
+  # compiler matches the one actually running, so this job cannot silently
+  # degrade into a copy of the MSVC job.
+  windows_clang_cl:
+    name: Windows clang-cl (Bazel 9)
     bazel: 9.x
-    platform: ubuntu2004
+    platform: windows
+    build_flags:
+      - "--repo_env=USE_CLANG_CL=1"
+    build_targets: *build_targets
+    test_flags:
+      - "--repo_env=USE_CLANG_CL=1"
+    test_targets: *test_targets
+
+  ubuntu_bzlmod:
+    name: Ubuntu (Bazel 9, bzlmod)
+    bazel: 9.x
+    platform: ubuntu2404
     build_flags:
       - "--enable_bzlmod"
       - "--ignore_dev_dependency"
@@ -269,7 +333,7 @@ tasks:
   ubuntu_rule_based_toolchains_bazel_7:
     name: Ubuntu rule-based toolchains (Bazel 7)
     bazel: 7.x
-    platform: ubuntu1804
+    platform: ubuntu2404
     <<: *rule_based_toolchain_config
     test_targets:
       - "//..."
@@ -277,7 +341,7 @@ tasks:
   ubuntu_rule_based_toolchains_bazel_8:
     name: Ubuntu rule-based toolchains (Bazel 8)
     bazel: 8.x
-    platform: ubuntu1804
+    platform: ubuntu2404
     <<: *rule_based_toolchain_config
     test_targets:
       - "//..."
@@ -285,7 +349,7 @@ tasks:
   ubuntu_rule_based_toolchains_bazel_9:
     name: Ubuntu rule-based toolchains (Bazel 9)
     bazel: 9.x
-    platform: ubuntu1804
+    platform: ubuntu2404
     <<: *rule_based_toolchain_config
     test_targets:
       - "//..."

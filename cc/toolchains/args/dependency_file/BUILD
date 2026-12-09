@@ -10,7 +10,10 @@ cc_feature(
 
 cc_args(
     name = "flags",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_actions",
+    ],
     args = [
         "-MD",
         "-MF",
@@ -18,4 +21,10 @@ cc_args(
     ],
     format = {"dependency_file": "//cc/toolchains/variables:dependency_file"},
     requires_not_none = "//cc/toolchains/variables:dependency_file",
+)
+
+filegroup(
+    name = "srcs",
+    srcs = ["BUILD"],
+    visibility = ["//cc/toolchains/args:__pkg__"],
 )

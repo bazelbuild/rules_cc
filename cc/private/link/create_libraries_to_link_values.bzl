@@ -14,7 +14,6 @@
 """Goes over LibraryToLinks and produces LibraryToLinkValue-s."""
 
 load("//cc/common:cc_helper_internal.bzl", "is_shared_library", "is_versioned_shared_library", "root_relative_path")
-load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
 
 # Types of LibraryToLinkValues
 _TYPE = struct(
@@ -59,7 +58,7 @@ def add_object_files_to_link(object_files, libraries_to_link_values):
             libraries_to_link_values.append(
                 _ObjectFileGroupInfo(
                     type = _TYPE.OBJECT_FILE_GROUP,
-                    object_files = _cc_internal.freeze([object_file]),
+                    object_files = (object_file,),
                     is_whole_archive = False,
                 ),
             )
@@ -226,7 +225,7 @@ def _add_static_library_to_link(
                     libraries_to_link_values.append(
                         _ObjectFileGroupInfo(
                             type = _TYPE.OBJECT_FILE_GROUP,
-                            object_files = _cc_internal.freeze([object]),
+                            object_files = (object,),
                             is_whole_archive = True,
                         ),
                     )
@@ -245,7 +244,7 @@ def _add_static_library_to_link(
             libraries_to_link_values.append(
                 _ObjectFileGroupInfo(
                     type = _TYPE.OBJECT_FILE_GROUP,
-                    object_files = _cc_internal.freeze(objects),
+                    object_files = tuple(objects),
                     is_whole_archive = False,
                 ),
             )
@@ -258,6 +257,8 @@ def _add_static_library_to_link(
             ),
         )
         expanded_linker_inputs.append(library_file)
+
+_DYNAMIC_LIBRARY_SUFFIXES = (".so", ".dylib", ".dll", ".pyd")
 
 def _add_dynamic_library_to_link(
         library,
@@ -284,11 +285,7 @@ def _add_dynamic_library_to_link(
     # -lfoo -> libfoo.so
     # -l:foo -> foo.so
     # -l:libfoo.so.1 -> libfoo.so.1
-    has_compatible_name = (
-        name.startswith("lib") or
-        (not name.endswith(".so") and not name.endswith(".dylib") and
-         not name.endswith(".dll") and not name.endswith(".pyd"))
-    )
+    has_compatible_name = name.startswith("lib") or not name.endswith(_DYNAMIC_LIBRARY_SUFFIXES)
     if shared_library and has_compatible_name:
         lib_name = name.removeprefix("lib").removesuffix(".so").removesuffix(".dylib") \
             .removesuffix(".dll").removesuffix(".pyd")

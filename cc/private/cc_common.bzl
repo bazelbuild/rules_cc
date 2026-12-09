@@ -18,6 +18,7 @@ load(
     _CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES = "CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES",
     _PRIVATE_STARLARKIFICATION_ALLOWLIST = "PRIVATE_STARLARKIFICATION_ALLOWLIST",
 )
+load("//cc/common:semantics.bzl", _starlark_cc_semantics = "semantics")
 load("//cc/private:cc_info.bzl", "CcNativeLibraryInfo", "create_compilation_context", "create_debug_context", "create_linking_context", "create_module_map", "merge_cc_infos", "merge_compilation_contexts", "merge_debug_context", "merge_linking_contexts")
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
 load("//cc/private:cc_launcher_info.bzl", "CcLauncherInfo")
@@ -28,7 +29,7 @@ load("//cc/private/compile:compile_build_variables.bzl", "create_compile_variabl
 load("//cc/private/compile:linkstamp_compile.bzl", "register_linkstamp_compile_action")
 load("//cc/private/compile:lto_compilation_context.bzl", "create_lto_compilation_context")
 load("//cc/private/link:create_extra_link_time_library.bzl", "build_libraries", "create_extra_link_time_library")
-load("//cc/private/link:create_library_to_link.bzl", "create_library_to_link")
+load("//cc/private/link:create_library_to_link.bzl", "copy_library_to_link", "create_library_to_link")
 load("//cc/private/link:create_linker_input.bzl", "create_linker_input")
 load("//cc/private/link:create_linking_context_from_compilation_outputs.bzl", "create_linking_context_from_compilation_outputs")
 load("//cc/private/link:create_linkstamp.bzl", "create_linkstamp")
@@ -89,10 +90,8 @@ def _link(
         use_shareable_artifact_factory = _UNBOUND,
         build_config = _UNBOUND,
         emit_interface_shared_library = _UNBOUND):
-    if output_type == "archive":
-        _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
-
-    if use_test_only_flags != _UNBOUND or \
+    if output_type == "archive" or \
+       use_test_only_flags != _UNBOUND or \
        never_link != _UNBOUND or \
        test_only_target != _UNBOUND or \
        native_deps != _UNBOUND or \
@@ -172,7 +171,7 @@ def _get_environment_variables(*, feature_configuration, action_name, variables)
     return _cc_common_internal.get_environment_variables(feature_configuration = feature_configuration, action_name = action_name, variables = variables)
 
 def _empty_variables():
-    return _cc_common_internal.empty_variables()
+    return _cc_internal.cc_toolchain_variables(vars = {})
 
 def _create_library_to_link(
         *,
@@ -628,6 +627,27 @@ def _ld_tool_path(*, ctx, cc_toolchain):
     _cc_internal.check_private_api(allowlist = _OLD_STARLARK_API_ALLOWLISTED_PACKAGES)
     return cc_toolchain._tool_paths.get("ld", None)
 
+def _per_file_copts(*, cc_toolchain, source_file, label = None):
+    """Returns the `--per_file_copt`s that apply to compiling `source_file`.
+
+    `compile` adds these flags to the `user_compile_flags` of the compile actions it creates.
+    Callers of `create_compile_action` build their compile variables themselves, so they need to
+    add them to `user_compile_flags` as well, so that their action gets the same flags as the
+    compilation of the same sources.
+
+    Args:
+      cc_toolchain: The `CcToolchainInfo` of the toolchain used for the action.
+      source_file: The `File` compiled by the action; `--per_file_copt` regexes are matched
+        against its path.
+      label: The `Label` the action belongs to, or `None`; `--per_file_copt` regexes are also
+        matched against it.
+
+    Returns:
+      A list of strings.
+    """
+    _cc_internal.check_private_api(allowlist = _CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES)
+    return _cc_internal.per_file_copts(cc_toolchain._cpp_configuration, source_file, label)
+
 def _create_compile_action(
         *,
         actions,
@@ -639,19 +659,25 @@ def _create_compile_action(
         action_name,
         compilation_context,
         additional_inputs = None,
-        additional_outputs = []):
+        additional_outputs = [],
+        use_pic = False):
     _cc_internal.check_private_api(allowlist = _CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES)
-    return _cc_common_internal.create_compile_action(
-        actions = actions,
+    ctx = _cc_internal.actions2ctx_cheat(actions)
+    return _cc_internal.create_cc_compile_action(
+        action_construction_context = ctx,
+        cc_compilation_context = compilation_context,
         cc_toolchain = cc_toolchain,
+        configuration = ctx.configuration,
         feature_configuration = feature_configuration,
-        source_file = source_file,
+        source = source_file,
+        additional_compilation_inputs_set = additional_inputs,
         output_file = output_file,
-        variables = variables,
+        use_pic = use_pic,
+        compile_build_variables = variables,
         action_name = action_name,
-        compilation_context = compilation_context,
-        additional_inputs = additional_inputs,
         additional_outputs = additional_outputs,
+        needs_include_validation = True,
+        toolchain_type = _starlark_cc_semantics.toolchain,
     )
 
 def _implementation_deps_allowed_by_allowlist(*, ctx):
@@ -732,7 +758,7 @@ cc_common = struct(
     # Ideally we would like to get rid of this Java symbol and replace it with Starlark one.
     # And also deprecate this public API.
     CcToolchainInfo = CcToolchainInfo,
-    do_not_use_tools_cpp_compiler_present = _cc_common_internal.do_not_use_tools_cpp_compiler_present,
+    do_not_use_tools_cpp_compiler_present = None,
     configure_features = configure_features,
     get_tool_for_action = _get_tool_for_action,
     get_execution_requirements = _get_execution_requirements,
@@ -744,6 +770,7 @@ cc_common = struct(
     create_link_variables = create_link_variables,
     empty_variables = _empty_variables,
     create_library_to_link = _create_library_to_link,
+    copy_library_to_link = copy_library_to_link,
     create_linker_input = create_linker_input,
     create_linking_context = _create_linking_context,
     merge_cc_infos = merge_cc_infos,
@@ -773,6 +800,7 @@ cc_common = struct(
     objcopy_tool_path = _objcopy_tool_path,
     ld_tool_path = _ld_tool_path,
     create_compile_action = _create_compile_action,
+    per_file_copts = _per_file_copts,
     implementation_deps_allowed_by_allowlist = _implementation_deps_allowed_by_allowlist,
     CcSharedLibraryHintInfo = CcSharedLibraryHintInfo,
     build_extra_link_time_libraries = build_libraries,

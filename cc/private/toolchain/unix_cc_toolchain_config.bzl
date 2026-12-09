@@ -13,6 +13,8 @@
 # limitations under the License.
 """A Starlark cc_toolchain configuration rule"""
 
+load("@apple_support//xcode:providers.bzl", "XcodeVersionInfo")
+
 #buildifier: disable=bzl-visibility
 load("@bazel_features//private:util.bzl", "ge")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
@@ -44,7 +46,7 @@ def _cpp_module_extension(compiler):
     return ".pcm"
 
 def _target_os_version(ctx):
-    xcode_config = ctx.attr._xcode_config[apple_common.XcodeVersionConfig]
+    xcode_config = ctx.attr._xcode_config[XcodeVersionInfo]
     return xcode_config.minimum_os_for_platform_type(apple_common.platform_type.macos)
 
 def layering_check_features(compiler, extra_flags_per_feature, is_macos):
@@ -781,6 +783,7 @@ def _impl(ctx):
                     ACTION_NAMES.cpp_compile,
                     ACTION_NAMES.cpp_module_codegen,
                     ACTION_NAMES.cpp20_module_codegen,
+                    ACTION_NAMES.lto_backend,
                 ],
                 flag_groups = [
                     flag_group(
@@ -923,6 +926,7 @@ def _impl(ctx):
         )
         set_install_name_feature = feature(
             name = "set_soname",
+            enabled = True,
             flag_sets = [
                 flag_set(
                     actions = [
@@ -932,7 +936,10 @@ def _impl(ctx):
                     flag_groups = [
                         flag_group(
                             flags = [
-                                "-Wl,-soname,%{runtime_solib_name}",
+                                "-Xlinker",
+                                "-soname",
+                                "-Xlinker",
+                                "%{runtime_solib_name}",
                             ],
                             expand_if_available = "runtime_solib_name",
                         ),
@@ -977,7 +984,10 @@ def _impl(ctx):
                     flag_groups = [
                         flag_group(
                             flags = [
-                                "-Wl,-install_name,@rpath/%{runtime_solib_name}",
+                                "-Xlinker",
+                                "-install_name",
+                                "-Xlinker",
+                                "@rpath/%{runtime_solib_name}",
                             ],
                             expand_if_available = "runtime_solib_name",
                         ),
@@ -1892,6 +1902,35 @@ def _impl(ctx):
 
     skip_virtual_includes_feature = feature(name = "skip_virtual_includes")
 
+    # Clang -ftime-trace support
+    trace_feature = feature(
+        name = "trace",
+        provides = ["trace"],
+    )
+
+    clang_trace_feature = feature(
+        name = "clang_trace",
+        flag_sets = [
+            flag_set(
+                actions = [
+                    ACTION_NAMES.c_compile,
+                    ACTION_NAMES.cpp_compile,
+                    ACTION_NAMES.cpp_module_compile,
+                    ACTION_NAMES.cpp20_module_compile,
+                    ACTION_NAMES.objc_compile,
+                    ACTION_NAMES.objcpp_compile,
+                ],
+                flag_groups = [
+                    flag_group(
+                        flags = ["-ftime-trace"],
+                    ),
+                ],
+            ),
+        ],
+        requires = [feature_set(features = ["trace"])],
+        enabled = True,
+    )
+
     # TODO(#8303): Mac crosstool should also declare every feature.
     if is_linux:
         # Linux artifact name patterns are the default.
@@ -2040,6 +2079,11 @@ def _impl(ctx):
     extra_rules_based_features = depset(ctx.attr.extra_enabled_features + ctx.attr.extra_known_features)
     features.extend([convert_feature(extra_feature[FeatureInfo], enabled = extra_feature in ctx.attr.extra_enabled_features) for extra_feature in extra_rules_based_features.to_list()])
 
+    features.extend([
+        trace_feature,
+    ])
+    if ctx.attr.compiler == "clang":
+        features.append(clang_trace_feature)
     return cc_common.create_cc_toolchain_config_info(
         ctx = ctx,
         features = features,
@@ -2109,10 +2153,9 @@ This is only offered as a migration bridge for projects transitioning to rule-ba
         "_use_libtool_on_macos": attr.label(
             default = "@rules_cc//cc/toolchains/args/archiver_flags:use_libtool_on_macos",
         ),
-        "_xcode_config": attr.label(default = configuration_field(
-            fragment = "apple",
-            name = "xcode_config_label",
-        )),
+        "_xcode_config": attr.label(
+            default = "@apple_support//xcode:version_config",
+        ),
     },
     fragments = ["cpp"],
     provides = [CcToolchainConfigInfo],

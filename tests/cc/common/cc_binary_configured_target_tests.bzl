@@ -8,9 +8,12 @@ load("//cc:action_names.bzl", "ACTION_NAMES")
 load("//cc:cc_binary.bzl", _actual_cc_binary = "cc_binary")
 load("//cc:cc_import.bzl", "cc_import")
 load("//cc:cc_library.bzl", "cc_library")
+load("//cc:cc_shared_library.bzl", "cc_shared_library")
 load("//cc:cc_test.bzl", _actual_cc_test = "cc_test")
+load("//cc/common:cc_info.bzl", "CcInfo")
 load("//tests/cc/testutil:cc_analysis_test.bzl", "MOCK_TOOLCHAINS", "cc_analysis_test")
 load("//tests/cc/testutil:cc_binary_target_subject.bzl", "cc_binary_target_subject")
+load("//tests/cc/testutil:cc_info_subject.bzl", "cc_info_subject")
 load("//tests/cc/testutil:link_action_subject.bzl", "link_action_subject")
 load(
     "//tests/cc/testutil:mock_rules.bzl",
@@ -76,10 +79,9 @@ def _test_headers_not_passed_to_linking_action(name, **kwargs):
     )
 
 def _test_headers_not_passed_to_linking_action_impl(env, target):
-    link_action_subject.from_target(env, target).inputs().transform(
-        desc = "extensions",
-        map_each = lambda f: f.extension,
-    ).contains_none_of(["h", "hpp", "hxx"])
+    link_action_subject.from_target(env, target).inputs().not_contains_predicate(
+        matching.file_extension_in(["h", "hpp", "hxx"]),
+    )
 
 def _test_no_duplicate_linkopts(name, **kwargs):
     # Regression test for b/943558: linkopts duplicated in linker invocation
@@ -108,9 +110,13 @@ def _test_action_graph(name, **kwargs):
         cc_binary,
         name = name + "/hello",
         srcs = ["hello.cc"],
+        linkopts = ["-static"],
     )
     config_settings = {
         "//command_line_option:force_pic": False,
+        # Apple builds do not support statically linked binaries (-static in linkopts),
+        # so force the target platform to Linux to select the k8 mock toolchain on macOS hosts.
+        "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:linux_x86_64")),
     }
 
     cc_analysis_test(
@@ -128,29 +134,35 @@ def _test_action_graph_impl(env, target):
     executable = target[DefaultInfo].files_to_run.executable
     link_action = link_action_subject.from_target(env, target)
 
+    # Regression test for #943558: Make sure the linkopts contains only one "-static".
+    link_action.argv().transform(
+        desc = "'-static' args",
+        filter = matching.equals_wrapper("-static"),
+    ).has_size(1)
+
+    object_file = "{package}/_objs/{name}/hello.o"
+
     # link.inputs = { hello.o }
-    hello_obj_files = link_action.inputs().transform(
-        desc = "hello object files",
-        filter = lambda f: f.basename.startswith("hello.") and f.extension in ["o", "obj"],
-    )
-    hello_obj_files.has_size(1)
-    obj_file = hello_obj_files.offset(0, subjects.file).actual
+    link_action.inputs().contains(object_file)
 
     # link.outputs = { hello }
-    link_action.outputs().contains_exactly([executable])
+    link_action.outputs().contains_exactly([executable.short_path])
 
-    compile_action = env.expect.that_target(target).action_generating(obj_file.short_path)
+    compile_action = env.expect.that_target(target).action_generating(object_file)
     compile_action.mnemonic().equals("CppCompile")
 
     # compile.inputs = { hello_cc }
     compile_action.inputs().contains("{package}/hello.cc")
 
     # compile.outputs = { hello.o } (mock toolchain doesn't generate .d)
-    compile_outputs = compile_action.actual.outputs.to_list()
-    env.expect.that_collection(compile_outputs).has_size(1)
-    env.expect.that_collection(compile_outputs).contains(obj_file)
+    compile_action.outputs().contains_exactly([
+        object_file,
+    ])
 
-    # TODO: Test stripped action
+    strip_action = env.expect.that_target(target).action_generating(
+        "{package}/{name}.stripped",
+    )
+    strip_action.argv().has_size(6)
 
 def _make_dll(name):
     # make a fake dll so the dll shows up in the output directory (where the
@@ -278,10 +290,9 @@ def _test_pic(name, **kwargs):
 
 def _test_pic_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    link_action.inputs().transform(
-        desc = "hello pic object files",
-        filter = lambda f: f.basename.startswith("hello.pic.") and f.extension in ["o", "obj"],
-    ).has_size(1)
+    link_action.inputs().contains_predicate(
+        matching.file_basename_equals("hello.pic.o"),
+    )
 
 def _generated_def_file_test(name, impl, with_action_configs = None, **kwargs):
     if with_action_configs == None:
@@ -338,6 +349,105 @@ def _test_generated_def_file_uses_toolchain_action(name, **kwargs):
 def _test_generated_def_file_uses_toolchain_action_impl(env, target):
     _generated_def_file_action(env, target).argv().contains_predicate(
         matching.contains("def_parser_tool"),
+    )
+
+def _cc_shared_library_generated_def_file_test(
+        name,
+        expected_dll_name,
+        shared_lib_name = None,
+        dynamic_library_pattern = None,
+        **kwargs):
+    util.helper_target(
+        cc_library,
+        name = name + "/foo",
+        srcs = ["foo.cc"],
+    )
+    shared_lib_kwargs = {}
+    if shared_lib_name != None:
+        shared_lib_kwargs["shared_lib_name"] = shared_lib_name
+    util.helper_target(
+        cc_shared_library,
+        name = name + "/foo_shared",
+        deps = [name + "/foo"],
+        **shared_lib_kwargs
+    )
+    config_settings = {}
+    if dynamic_library_pattern != None:
+        config_settings[str(Label("//tests/cc/testutil/toolchains:dynamic_library_pattern"))] = dynamic_library_pattern
+    cc_analysis_test(
+        name = name,
+        impl = _cc_shared_library_generated_def_file_test_impl,
+        target = name + "/foo_shared",
+        test_features = [
+            FEATURE_NAMES.copy_dynamic_libraries_to_binary,
+            FEATURE_NAMES.targets_windows,
+            FEATURE_NAMES.windows_export_all_symbols,
+        ],
+        with_action_configs = [ACTION_NAMES.generate_def_file],
+        config_settings = config_settings,
+        attrs = {
+            "expected_dll_name": attr.string(),
+        },
+        attr_values = {
+            "expected_dll_name": expected_dll_name,
+        },
+        **kwargs
+    )
+
+def _cc_shared_library_generated_def_file_test_impl(env, target):
+    def_file_short_path = "{}/{}.gen.def".format(target.label.package, target.label.name)
+    def_action = _generated_def_file_action(env, target)
+    def_action.argv().contains_at_least_predicates([
+        matching.contains("def_parser_tool"),
+        matching.str_endswith(def_file_short_path),
+        matching.equals_wrapper(env.ctx.attr.expected_dll_name),
+    ]).in_order()
+    env.expect.that_target(target).output_group("def_file").contains_exactly([
+        "{package}/{name}.gen.def",
+    ])
+    link_action = env.expect.that_target(target).action_named("CppLink")
+    link_action.inputs().contains("{package}/{name}.gen.def")
+    link_action.outputs().contains_predicate(
+        matching.file_basename_equals(env.ctx.attr.expected_dll_name),
+    )
+
+def _test_cc_shared_library_generated_def_file_default_dll_name(name, **kwargs):
+    _cc_shared_library_generated_def_file_test(
+        name,
+        expected_dll_name = "libfoo_shared.so",
+        **kwargs
+    )
+
+def _test_cc_shared_library_generated_def_file_mingw_dll_pattern(name, **kwargs):
+    _cc_shared_library_generated_def_file_test(
+        name,
+        expected_dll_name = "libfoo_shared.dll",
+        dynamic_library_pattern = ["lib", ".dll"],
+        **kwargs
+    )
+
+def _test_cc_shared_library_generated_def_file_msvc_dll_pattern(name, **kwargs):
+    _cc_shared_library_generated_def_file_test(
+        name,
+        expected_dll_name = "foo_shared.dll",
+        dynamic_library_pattern = ["", ".dll"],
+        **kwargs
+    )
+
+def _test_cc_shared_library_generated_def_file_shared_lib_name(name, **kwargs):
+    _cc_shared_library_generated_def_file_test(
+        name,
+        expected_dll_name = "custom_foo.pyd",
+        shared_lib_name = "custom_foo.pyd",
+        **kwargs
+    )
+
+def _test_cc_shared_library_generated_def_file_shared_lib_name_with_subdir(name, **kwargs):
+    _cc_shared_library_generated_def_file_test(
+        name,
+        expected_dll_name = "custom_foo.dll",
+        shared_lib_name = "subdir/custom_foo.dll",
+        **kwargs
     )
 
 def _test_duplicate_linkopts(name, **kwargs):
@@ -743,26 +853,17 @@ def _test_linkopts_fake_diamond_impl(env, target):
         "core",
     ]).in_order()
 
-def _input_basenames(link_action):
-    return link_action.inputs().transform(
-        desc = "input basenames",
-        map_each = lambda f: f.basename,
-    )
-
 def _is_shared_library(f):
     return f.extension in ["so", "dylib", "dll", "ifso"] or ".so" in f.basename or ".dylib" in f.basename
 
 def _assert_link_staticness(env, target, expected_static):
     link_action = link_action_subject.from_target(env, target)
-    shared_libs = link_action.inputs().transform(
-        desc = "shared libraries",
-        filter = _is_shared_library,
-    )
+    shared_library_matcher = matching.custom("is shared library", _is_shared_library)
 
     if expected_static:
-        shared_libs.is_empty()
+        link_action.inputs().not_contains_predicate(shared_library_matcher)
     else:
-        shared_libs.is_not_empty()
+        link_action.inputs().contains_predicate(shared_library_matcher)
 
 def _create_dep_tree(name, use_actual_cc_binary = False):
     binary_rule = _actual_cc_binary if use_actual_cc_binary else cc_binary
@@ -892,13 +993,54 @@ def _test_cc_runtimes_added_to_libraries(name, **kwargs):
 
 def _test_cc_runtimes_added_to_libraries_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    _input_basenames(link_action).contains_at_least([
-        "app.pic.o",
-        "libmiddleware1.a",
-        "libinfrastructure1.a",
-        "liblink_extra_lib.a",
-        "libruntime.a",
-        "linkstamp.o",
+    link_action.inputs().contains_at_least_predicates([
+        matching.file_basename_equals("app.pic.o"),
+        matching.file_basename_equals("libmiddleware1.a"),
+        matching.file_basename_equals("libinfrastructure1.a"),
+        matching.file_basename_equals("liblink_extra_lib.a"),
+        matching.file_basename_equals("libruntime.a"),
+        matching.file_basename_equals("linkstamp.o"),
+    ])
+
+# buildifier: disable=unused-variable
+def _test_runfiles_library_linkable_more_than_once(name, **kwargs):
+    for lib in ["a", "b"]:
+        util.helper_target(
+            cc_library,
+            name = name + "/" + lib,
+            srcs = [lib + ".cc"],
+            deps = ["//cc/runfiles"],
+        )
+        util.helper_target(
+            cc_shared_library,
+            name = name + "/" + lib + "_shared",
+            deps = [name + "/" + lib],
+        )
+    util.helper_target(
+        cc_binary,
+        name = name + "/bin",
+        srcs = ["main.cc"],
+        dynamic_deps = [name + "/a_shared", name + "/b_shared"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_runfiles_library_linkable_more_than_once_impl,
+        target = name + "/bin",
+        test_features = [
+            FEATURE_NAMES.supports_pic,
+            FEATURE_NAMES.supports_dynamic_linker,
+        ],
+        **kwargs
+    )
+
+def _test_runfiles_library_linkable_more_than_once_impl(env, target):
+    # Both shared libraries link the runfiles library statically. Without the
+    # LINKABLE_MORE_THAN_ONCE tag, analysis of the binary fails with "Two
+    # shared libraries in dependencies link the same library statically".
+    link_action = link_action_subject.from_target(env, target)
+    link_action.inputs().contains_at_least_predicates([
+        matching.file_basename_contains("a_shared"),
+        matching.file_basename_contains("b_shared"),
     ])
 
 def _test_ignore_custom_malloc(name, **kwargs):
@@ -916,9 +1058,8 @@ def _test_ignore_custom_malloc(name, **kwargs):
 
 def _test_ignore_custom_malloc_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    basenames = _input_basenames(link_action)
-    basenames.contains("libsystem_malloc.a")
-    basenames.not_contains("libmock_malloc.a")
+    link_action.inputs().contains_predicate(matching.file_basename_equals("libsystem_malloc.a"))
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("libmock_malloc.a"))
 
 def _test_custom_malloc(name, **kwargs):
     _create_dep_tree(name, use_actual_cc_binary = True)
@@ -936,9 +1077,8 @@ def _test_custom_malloc(name, **kwargs):
 
 def _test_custom_malloc_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    basenames = _input_basenames(link_action)
-    basenames.contains("libmymalloc.a")
-    basenames.not_contains("libmock_malloc.a")
+    link_action.inputs().contains_predicate(matching.file_basename_equals("libmymalloc.a"))
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("libmock_malloc.a"))
 
 def _test_app_linking_static(name, **kwargs):
     _create_dep_tree(name)
@@ -956,18 +1096,19 @@ def _test_app_linking_static(name, **kwargs):
 
 def _test_app_linking_static_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    basenames = _input_basenames(link_action)
 
     # Assert inputs
-    basenames.contains("app.pic.o")
-    basenames.contains("libmiddleware1.a")
-    basenames.contains("libinfrastructure1.a")
-    basenames.contains("linkstamp.o")
+    link_action.inputs().contains_at_least_predicates([
+        matching.file_basename_equals("app.pic.o"),
+        matching.file_basename_equals("libmiddleware1.a"),
+        matching.file_basename_equals("libinfrastructure1.a"),
+        matching.file_basename_equals("linkstamp.o"),
+    ])
 
     # Assert NOT inputs
-    basenames.not_contains("libinfrastructure2.a")
-    basenames.not_contains("libmiddleware2.so")
-    basenames.not_contains("libmiddleware3.so.1")
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("libinfrastructure2.a"))
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("libmiddleware2.so"))
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("libmiddleware3.so.1"))
 
     # Assert linkopts
     link_action.argv().contains_at_least([
@@ -996,21 +1137,22 @@ def _test_app_linking_dynamic(name, **kwargs):
 
 def _test_app_linking_dynamic_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    basenames = _input_basenames(link_action)
 
     # Assert inputs
-    basenames.contains("app.pic.o")
-    basenames.contains("libinfrastructure1.a")
-    basenames.contains("linkstamp.o")
+    link_action.inputs().contains_at_least_predicates([
+        matching.file_basename_equals("app.pic.o"),
+        matching.file_basename_equals("libinfrastructure1.a"),
+        matching.file_basename_equals("linkstamp.o"),
+    ])
 
     # Assert dynamic library symlink (mangled)
-    basenames.contains_predicate(
-        matching.str_endswith("_Slibmiddleware1.ifso"),
+    link_action.inputs().contains_predicate(
+        matching.custom("basename ends with _Slibmiddleware1.ifso", lambda f: f.basename.endswith("_Slibmiddleware1.ifso")),
     )
 
     # Assert NOT inputs
-    basenames.not_contains("libmiddleware1.a")
-    basenames.not_contains("libinfrastructure2.a")
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("libmiddleware1.a"))
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("libinfrastructure2.a"))
 
     # Assert linkopts
     link_action.argv().contains_at_least([
@@ -1047,6 +1189,84 @@ def _test_so_in_srcs_impl(env, target):
     runfiles.contains_predicate(matching.str_endswith("library2.so.1"))
     runfiles.not_contains_predicate(matching.str_endswith("library2.so"))
 
+def _test_dynamic_deps_runfiles(name, **kwargs):
+    for lib in ["transitive", "other", "data_dep"]:
+        util.helper_target(
+            cc_library,
+            name = name + "/" + lib,
+            srcs = [lib + ".cc"],
+            data = [lib + "_data.txt"],
+        )
+    util.helper_target(
+        cc_library,
+        name = name + "/dep",
+        srcs = ["dep.cc"],
+        data = ["dep_data.txt"],
+        deps = [name + "/transitive"],
+    )
+    util.helper_target(
+        cc_shared_library,
+        name = name + "/dep_shared",
+        deps = [name + "/dep"],
+    )
+    targets = {lib: name + "/" + lib for lib in ["dep", "transitive", "other", "data_dep"]}
+    for suffix, rule_type, linkstatic in [
+        ("binary_dynamic", cc_binary, False),
+        ("binary_static", cc_binary, True),
+        ("test_dynamic", cc_test, False),
+        ("test_static", cc_test, True),
+        ("test_dep_in_data", cc_test, False),
+    ]:
+        util.helper_target(
+            rule_type,
+            name = name + "/" + suffix,
+            srcs = ["main.cc"],
+            data = [name + "/data_dep"] + ([name + "/dep"] if suffix == "test_dep_in_data" else []),
+            dynamic_deps = [name + "/dep_shared"],
+            linkstatic = linkstatic,
+            deps = [name + "/dep", name + "/other"],
+        )
+        targets[suffix] = name + "/" + suffix
+    cc_analysis_test(
+        name = name,
+        impl = _test_dynamic_deps_runfiles_impl,
+        targets = targets,
+        test_features = [
+            "supports_pic",
+            "supports_dynamic_linker",
+            "supports_interface_shared_libraries",
+        ],
+        **kwargs
+    )
+
+def _test_dynamic_deps_runfiles_impl(env, targets):
+    libraries = {}
+    for lib in ["dep", "transitive", "other", "data_dep"]:
+        dep = getattr(targets, lib)
+        for linker_input in dep[CcInfo].linking_context.linker_inputs.to_list():
+            if linker_input.owner == dep.label:
+                libraries[lib] = linker_input.libraries[0].dynamic_library
+
+    for suffix in ["binary_dynamic", "binary_static", "test_dynamic", "test_static", "test_dep_in_data"]:
+        target = env.expect.that_target(getattr(targets, suffix))
+        needed_libraries = ["data_dep"]
+        if not suffix.endswith("static"):
+            needed_libraries.append("other")
+
+        # Data dependencies need their libraries even when the same target
+        # is also linked through dynamic_deps.
+        if suffix == "test_dep_in_data":
+            needed_libraries.extend(["dep", "transitive"])
+        for runfiles in [target.runfiles(), target.data_runfiles()]:
+            runfiles.contains_predicate(matching.str_endswith("libdep_shared.so"))
+            for lib, library in libraries.items():
+                predicate = matching.str_endswith(library.short_path)
+                if lib in needed_libraries:
+                    runfiles.contains_predicate(predicate)
+                else:
+                    runfiles.not_contains_predicate(predicate)
+                runfiles.contains_predicate(matching.str_endswith(lib + "_data.txt"))
+
 def _create_three_rules_chain(name):
     util.helper_target(
         cc_library,
@@ -1082,13 +1302,11 @@ def _test_transitive_libs_are_collected(name, **kwargs):
 
 def _test_transitive_libs_are_collected_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    input_basenames = _input_basenames(link_action)
-
-    input_basenames.contains_at_least([
-        "foo.pic.o",
-        "libbar.a",
-        "libbaz.a",
-        "linkstamp.o",
+    link_action.inputs().contains_at_least_predicates([
+        matching.file_basename_equals("foo.pic.o"),
+        matching.file_basename_equals("libbar.a"),
+        matching.file_basename_equals("libbaz.a"),
+        matching.file_basename_equals("linkstamp.o"),
     ])
 
 def _test_transitive_linkstamps_are_collected(name, **kwargs):
@@ -1102,10 +1320,8 @@ def _test_transitive_linkstamps_are_collected(name, **kwargs):
 
 def _test_transitive_linkstamps_are_collected_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    input_basenames = _input_basenames(link_action)
-
-    input_basenames.contains("linkstamp.o")
-    input_basenames.not_contains("linkstamp.cc")
+    link_action.inputs().contains_predicate(matching.file_basename_equals("linkstamp.o"))
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("linkstamp.cc"))
 
 def _test_linker_toolchain_feature(name, **kwargs):
     util.helper_target(
@@ -1185,8 +1401,7 @@ def _test_additional_linker_inputs_impl(env, target):
             lambda arg: arg.startswith("--option=") and arg.endswith("main.extra_file"),
         ),
     )
-    input_basenames = _input_basenames(link_action)
-    input_basenames.contains("main.extra_file")
+    link_action.inputs().contains_predicate(matching.file_basename_equals("main.extra_file"))
 
 # Regression test for b/193125967
 def _test_conflicting_linkstamps(name, **kwargs):
@@ -1303,9 +1518,8 @@ def _test_pic_mode_prefers_pic_libs_force_pic_disabled(name, **kwargs):
 
 def _test_pic_mode_prefers_pic_libs_force_pic_disabled_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    basenames = _input_basenames(link_action)
-    basenames.contains("dep.nopic.a")
-    basenames.not_contains("dep.pic.a")
+    link_action.inputs().contains_predicate(matching.file_basename_equals("dep.nopic.a"))
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("dep.pic.a"))
 
 def _test_pic_mode_prefers_pic_libs_force_pic_enabled(name, **kwargs):
     _create_prefers_pic_libs_dep_tree(name)
@@ -1322,9 +1536,8 @@ def _test_pic_mode_prefers_pic_libs_force_pic_enabled(name, **kwargs):
 
 def _test_pic_mode_prefers_pic_libs_force_pic_enabled_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    basenames = _input_basenames(link_action)
-    basenames.contains("dep.pic.a")
-    basenames.not_contains("dep.nopic.a")
+    link_action.inputs().contains_predicate(matching.file_basename_equals("dep.pic.a"))
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("dep.nopic.a"))
 
 def _test_pic_mode_uses_pic_libs(name, **kwargs):
     util.helper_target(
@@ -1354,7 +1567,7 @@ def _test_pic_mode_uses_pic_libs(name, **kwargs):
 
 def _test_pic_mode_uses_pic_libs_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    _input_basenames(link_action).contains("dep.pic.o")
+    link_action.inputs().contains_predicate(matching.file_basename_equals("dep.pic.o"))
 
 def _create_does_not_use_nopic_library_dep_tree(name):
     util.helper_target(
@@ -1384,9 +1597,8 @@ def _test_pic_mode_does_not_use_nopic_library_force_pic_disabled(name, **kwargs)
 
 def _test_pic_mode_does_not_use_nopic_library_force_pic_disabled_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    basenames = _input_basenames(link_action)
-    basenames.contains("mybinary.pic.o")
-    basenames.not_contains("dep.nopic.o")
+    link_action.inputs().contains_predicate(matching.file_basename_equals("mybinary.pic.o"))
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("dep.nopic.o"))
 
 def _test_pic_mode_does_not_use_nopic_library_force_pic_enabled(name, **kwargs):
     _create_does_not_use_nopic_library_dep_tree(name)
@@ -1403,7 +1615,7 @@ def _test_pic_mode_does_not_use_nopic_library_force_pic_enabled(name, **kwargs):
 
 def _test_pic_mode_does_not_use_nopic_library_force_pic_enabled_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    _input_basenames(link_action).not_contains("dep.nopic.o")
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("dep.nopic.o"))
 
 def _test_pic_mode_does_not_use_nopic_binary(name, **kwargs):
     util.helper_target(
@@ -1421,7 +1633,7 @@ def _test_pic_mode_does_not_use_nopic_binary(name, **kwargs):
 
 def _test_pic_mode_does_not_use_nopic_binary_impl(env, target):
     link_action = link_action_subject.from_target(env, target)
-    _input_basenames(link_action).not_contains("xyz.nopic.o")
+    link_action.inputs().not_contains_predicate(matching.file_basename_equals("xyz.nopic.o"))
 
 def _setup_cc_runtimes_mock():
     util.helper_target(
@@ -1733,6 +1945,29 @@ def _test_link_shared_does_not_have_to_provide_extension_impl(env, target):
     executable = target[DefaultInfo].files_to_run.executable
     env.expect.that_str(executable.basename).equals("libfoo.so")
 
+# Regression test: the "copy_dynamic_libraries_to_binary" feature clobbered the libraries returned
+# in the CcInfo provider, so a cc_binary(linkshared = True) advertised no library at all.
+def _test_link_shared_reports_library_with_copied_dynamic_libraries(name, **kwargs):
+    util.helper_target(
+        cc_binary,
+        name = name + "/foo",
+        srcs = ["foo.cc"],
+        linkshared = True,
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _link_shared_reports_library_impl,
+        target = name + "/foo",
+        test_features = [FEATURE_NAMES.copy_dynamic_libraries_to_binary],
+        **kwargs
+    )
+
+def _link_shared_reports_library_impl(env, target):
+    cc_info_subject.from_target(env, target).native_libraries().transform(
+        desc = "dynamic_library basename",
+        map_each = lambda library: library.dynamic_library.basename,
+    ).contains_exactly(["libfoo.so"])
+
 def _test_pdb_files(name, **kwargs):
     util.helper_target(
         cc_binary,
@@ -1971,6 +2206,237 @@ def _test_thin_lto_disabled_impl(env, target):
     lto_backend_actions = [a for a in actions if a.mnemonic == "CcLtoBackendCompile"]
     env.expect.that_collection(lto_backend_actions).is_empty()
 
+def _setup_embedded_runtimes_test(name, linkstatic, impl, **kwargs):
+    util.helper_target(
+        cc_test,
+        name = name + "/test",
+        srcs = ["test.cc"],
+        linkopts = ["-static"],
+        linkstatic = linkstatic,
+    )
+    cc_analysis_test(
+        name = name,
+        impl = impl,
+        target = name + "/test",
+        with_features = [FEATURE_NAMES.static_link_cpp_runtimes],
+        config_settings = {
+            # Apple builds do not support statically linked binaries (-static in linkopts),
+            # so force the target platform to Linux to select the k8 mock toolchain on macOS hosts.
+            "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:linux_x86_64")),
+        },
+        **kwargs
+    )
+
+# Regression test for b/5604285 (default dynamic linking mode on cc_test).
+def _test_embedded_runtimes(name, **kwargs):
+    _setup_embedded_runtimes_test(
+        name = name,
+        linkstatic = False,
+        impl = _test_embedded_runtimes_impl,
+        **kwargs
+    )
+
+def _test_embedded_runtimes_impl(env, target):
+    link_action = link_action_subject.from_target(env, target)
+    link_action.inputs().contains_predicate(matching.file_path_matches("*libdynamic_runtime.so"))
+    link_action.inputs().not_contains_predicate(matching.file_path_matches("*libstatic_runtime.a"))
+    env.expect.that_target(target).runfiles().contains_predicate(
+        matching.str_endswith("libdynamic_runtime.so"),
+    )
+
+def _test_embedded_runtimes_static(name, **kwargs):
+    _setup_embedded_runtimes_test(
+        name = name,
+        linkstatic = True,
+        impl = _test_embedded_runtimes_static_impl,
+        **kwargs
+    )
+
+def _test_embedded_runtimes_static_impl(env, target):
+    link_action = link_action_subject.from_target(env, target)
+    link_action.inputs().contains_predicate(matching.file_path_matches("*libstatic_runtime.a"))
+    link_action.inputs().not_contains_predicate(matching.file_path_matches("*libdynamic_runtime.so"))
+    env.expect.that_target(target).runfiles().not_contains_predicate(
+        matching.str_endswith("libdynamic_runtime.so"),
+    )
+
+def _test_cpp_module_maps(name, **kwargs):
+    util.helper_target(
+        cc_library,
+        name = name + "/core",
+        srcs = ["core.cc"],
+        features = [FEATURE_NAMES.layering_check],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/lib1",
+        srcs = ["lib1.cc"],
+        deps = [name + "/core"],
+        features = [FEATURE_NAMES.layering_check],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/lib2",
+        srcs = ["lib2.cc"],
+        deps = [name + "/core"],
+        features = [FEATURE_NAMES.layering_check],
+    )
+    util.helper_target(
+        cc_binary,
+        name = name + "/app",
+        srcs = ["app.cc"],
+        deps = [
+            name + "/lib1",
+            name + "/lib2",
+        ],
+        features = [FEATURE_NAMES.layering_check],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_cpp_module_maps_impl,
+        target = name + "/app",
+        with_features = [FEATURE_NAMES.module_maps],
+        **kwargs
+    )
+
+def _test_cpp_module_maps_impl(env, target):
+    objs = target[OutputGroupInfo].compilation_outputs.to_list()
+    env.expect.that_collection(objs).is_not_empty()
+    for o_file in objs:
+        compile_action = env.expect.that_target(target).action_generating(o_file.short_path)
+        compile_action.argv().contains("module_name://{package}:{name}")
+
+def _test_no_layering_check(name, **kwargs):
+    util.helper_target(
+        cc_library,
+        name = name + "/lib",
+        srcs = ["lib.cc"],
+        features = ["no_layering_check"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_no_layering_check_impl,
+        target = name + "/lib",
+        with_features = ["simple_layering_check"],
+        test_features = [FEATURE_NAMES.layering_check],
+        **kwargs
+    )
+
+def _test_no_layering_check_impl(env, target):
+    objs = target[OutputGroupInfo].compilation_outputs.to_list()
+    env.expect.that_collection(objs).is_not_empty()
+    compile_action = env.expect.that_target(target).action_generating(objs[0].short_path)
+
+    # TODO(b/587074509): Replace indistinct "<flag>" in simple_layering_check with a specific flag.
+    compile_action.argv().not_contains("<flag>")
+
+def _setup_cpp_host_compilation_flags_test(name, pkg_default_feature, cmdline_feature, impl, **kwargs):
+    util.helper_target(
+        cc_binary,
+        name = name + "/cc",
+        srcs = ["cc_src.cc"],
+        features = [pkg_default_feature],
+    )
+    util.helper_target(
+        util.force_exec_config,
+        name = name + "/exec_wrapper",
+        tools = [name + "/cc"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = impl,
+        target = name + "/exec_wrapper",
+        with_features = [FEATURE_NAMES.simple_compile_feature],
+        config_settings = {
+            "//command_line_option:host_features": [cmdline_feature],
+        },
+        **kwargs
+    )
+
+def _get_exec_compile_action(env, target):
+    cc_target = target[TestingAspectInfo].attrs.tools[0]
+    objs = cc_target[OutputGroupInfo].compilation_outputs.to_list()
+    env.expect.that_collection(objs).has_size(1)
+    return env.expect.that_target(cc_target).action_generating(objs[0].short_path)
+
+def _test_negative_flag_overrides_positive_default_feature_in_exec_config(name, **kwargs):
+    _setup_cpp_host_compilation_flags_test(
+        name = name,
+        pkg_default_feature = FEATURE_NAMES.simple_compile_feature,
+        cmdline_feature = "-" + FEATURE_NAMES.simple_compile_feature,
+        impl = _test_negative_flag_overrides_positive_default_feature_in_exec_config_impl,
+        **kwargs
+    )
+
+def _test_negative_flag_overrides_positive_default_feature_in_exec_config_impl(env, target):
+    _get_exec_compile_action(env, target).argv().not_contains("<flag>")
+
+def _test_positive_flag_does_not_override_negative_default_feature_in_exec_config(name, **kwargs):
+    _setup_cpp_host_compilation_flags_test(
+        name = name,
+        pkg_default_feature = "-" + FEATURE_NAMES.simple_compile_feature,
+        cmdline_feature = FEATURE_NAMES.simple_compile_feature,
+        impl = _test_positive_flag_does_not_override_negative_default_feature_in_exec_config_impl,
+        **kwargs
+    )
+
+def _test_positive_flag_does_not_override_negative_default_feature_in_exec_config_impl(env, target):
+    _get_exec_compile_action(env, target).argv().not_contains("<flag>")
+
+def _test_positive_flag_in_command_line_and_in_pkg_default_feature_in_exec_config(name, **kwargs):
+    _setup_cpp_host_compilation_flags_test(
+        name = name,
+        pkg_default_feature = FEATURE_NAMES.simple_compile_feature,
+        cmdline_feature = FEATURE_NAMES.simple_compile_feature,
+        impl = _test_positive_flag_in_command_line_and_in_pkg_default_feature_in_exec_config_impl,
+        **kwargs
+    )
+
+def _test_positive_flag_in_command_line_and_in_pkg_default_feature_in_exec_config_impl(env, target):
+    _get_exec_compile_action(env, target).argv().contains("<flag>")
+
+# Tests that individual alwayslink dependencies are linked using force_load, instead of
+# applying all_load to the whole thing.
+def _test_no_all_load_for_always_link_deps(name, **kwargs):
+    util.helper_target(
+        cc_library,
+        name = name + "/foo",
+        srcs = ["foo.cc"],
+        alwayslink = 1,
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/bar",
+        srcs = ["bar.cc"],
+    )
+    util.helper_target(
+        cc_binary,
+        name = name + "/c",
+        deps = [
+            name + "/bar",
+            name + "/foo",
+        ],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_no_all_load_for_always_link_deps_impl,
+        target = name + "/c",
+        config_settings = {
+            "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:macos_arm64")),
+        },
+        **kwargs
+    )
+
+def _test_no_all_load_for_always_link_deps_impl(env, target):
+    link_action = link_action_subject.from_target(env, target)
+    link_action.argv().not_contains("-Wl,-all_load")
+    force_args = link_action.argv().transform(
+        desc = "args starting with '-Wl,-force_load'",
+        filter = matching.str_startswith("-Wl,-force_load"),
+    )
+    force_args.has_size(1)
+    force_args.offset(0, factory = subjects.str).contains("foo")
+
 def cc_binary_configured_target_tests(name):
     """Creates the test suite for cc_binary tests.
 
@@ -2015,12 +2481,21 @@ def cc_binary_configured_target_tests(name):
         _test_cctoolchain_coverage_files,
         _test_thin_lto,
         _test_thin_lto_disabled,
+        _test_embedded_runtimes,
+        _test_embedded_runtimes_static,
+        _test_cpp_module_maps,
+        _test_no_layering_check,
+        _test_negative_flag_overrides_positive_default_feature_in_exec_config,
+        _test_positive_flag_does_not_override_negative_default_feature_in_exec_config,
+        _test_positive_flag_in_command_line_and_in_pkg_default_feature_in_exec_config,
+        _test_no_all_load_for_always_link_deps,
     ]
 
     # sanitize_pwd is implemented in Starlark in rules_cc, requires Bazel 9+.
     if bazel_features.cc.cc_common_is_in_rules_cc:
         _setup_cc_runtimes_mock()
         tests.extend([
+            _test_dynamic_deps_runfiles,
             _test_sanitize_pwd_feature_enabled,
             _test_sanitize_pwd_feature_disabled,
             _test_sanitize_pwd_macos_no_pwd,
@@ -2029,6 +2504,12 @@ def cc_binary_configured_target_tests(name):
             _test_system_include_paths_reclassifies_local_includes_without_propagation,
             _test_generated_def_file_uses_toolchain_action,  # copybara-uncomment-this-please
             _test_generated_def_file_uses_default_tool,  # copybara-uncomment-this-please
+            _test_cc_shared_library_generated_def_file_default_dll_name,
+            _test_cc_shared_library_generated_def_file_mingw_dll_pattern,
+            _test_cc_shared_library_generated_def_file_msvc_dll_pattern,
+            _test_cc_shared_library_generated_def_file_shared_lib_name,
+            _test_cc_shared_library_generated_def_file_shared_lib_name_with_subdir,
+            _test_link_shared_reports_library_with_copied_dynamic_libraries,
             _test_linker_toolchain_feature,
             _test_link_staticness_binary_static_dynamic_mode_default,
             _test_link_staticness_hello_test_dynamic_mode_default,
@@ -2046,6 +2527,7 @@ def cc_binary_configured_target_tests(name):
             _test_linking_mode_features_true_off,
             _test_linking_mode_features_false_off,
             _test_cc_runtimes_added_to_libraries,
+            _test_runfiles_library_linkable_more_than_once,  # copybara-uncomment-this-please
         ])
 
     test_suite(

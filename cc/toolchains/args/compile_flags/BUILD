@@ -37,7 +37,10 @@ cc_feature(
 
 cc_args(
     name = "user_compile_flags",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_actions",
+    ],
     args = ["{user_compile_flags}"],
     format = {"user_compile_flags": "//cc/toolchains/variables:user_compile_flags"},
     iterate_over = "//cc/toolchains/variables:user_compile_flags",
@@ -58,4 +61,10 @@ cc_args(
     format = {"unfiltered_compile_flags": "//cc/toolchains/variables:unfiltered_compile_flags"},
     iterate_over = "//cc/toolchains/variables:unfiltered_compile_flags",
     requires_not_none = "//cc/toolchains/variables:unfiltered_compile_flags",
+)
+
+filegroup(
+    name = "srcs",
+    srcs = ["BUILD"],
+    visibility = ["//cc/toolchains/args:__pkg__"],
 )

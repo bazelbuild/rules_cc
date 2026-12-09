@@ -133,13 +133,14 @@ Subject to <a href="${link make-variables}">"Make variable"</a> substitution.
 Each string is prepended with the package path and passed to the C++ toolchain for
 expansion via the "include_paths" CROSSTOOL feature. A toolchain running on a POSIX system
 with typical feature definitions will produce
-<code>-isystem path_to_package/include_entry</code>.
+<code>-I path_to_package/include_entry</code>.
 This should only be used for third-party libraries that
 do not conform to the Google style of writing #include statements.
 Unlike <a href="#cc_binary.copts">COPTS</a>, these flags are added for this rule
 and every rule that depends on it. (Note: not the rules it depends upon!) Be
-very careful, since this may have far-reaching effects.  When in doubt, add
-"-I" flags to <a href="#cc_binary.copts">COPTS</a> instead.
+very careful, since this may have far-reaching effects. When the include path is
+only needed to compile this target, use
+<a href="#cc_binary.local_includes"><code>local_includes</code></a> instead.
 <p>
 The added <code>include</code> paths will include generated files as well as
 files in the source tree.
@@ -300,7 +301,7 @@ Whether to encode build information into the binary. Possible values:
 <ul>
 <li>
   <code>stamp = 1</code>: Always stamp the build information into the binary, even in
-  <a href="${link user-manual#flag--stamp}"><code>--nostamp</code></a> builds. <b>This
+  <a href="${link user-manual#stamp}"><code>--nostamp</code></a> builds. <b>This
   setting should be avoided</b>, since it potentially kills remote caching for the
   binary and any downstream actions that depend on it.
 </li>
@@ -310,7 +311,7 @@ Whether to encode build information into the binary. Possible values:
 </li>
 <li>
   <code>stamp = -1</code>: Embedding of build information is controlled by the
-  <a href="${link user-manual#flag--stamp}"><code>--[no]stamp</code></a> flag.
+  <a href="${link user-manual#stamp}"><code>--[no]stamp</code></a> flag.
 </li>
 </ul>
 <p>Stamped binaries are <em>not</em> rebuilt unless their dependencies change.</p>
