@@ -19,6 +19,7 @@ load(
     "get_relative_path",
     "package_source_root",
     "repository_exec_path",
+    "short_hash",
 )
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/common:semantics.bzl", "STRIP_INCLUDE_PREFIX_APPLIES_TO_TEXTUAL_HEADERS", "USE_EXEC_ROOT_FOR_VIRTUAL_INCLUDES_SYMLINKS")
@@ -161,7 +162,7 @@ def _compute_public_headers(
     virtual_to_original_headers_list = []
     source_package_path = package_source_root(label.workspace_name, label.package, is_sibling_repository_layout)
     if shorten_virtual_includes:
-        virtual_include_dir = paths.join(_VIRTUAL_INCLUDES_DIR, "%x" % hash(paths.join(source_package_path, label.name)))
+        virtual_include_dir = paths.join(_VIRTUAL_INCLUDES_DIR, short_hash(paths.join(source_package_path, label.name)))
     else:
         virtual_include_dir = paths.join(source_package_path, _VIRTUAL_INCLUDES_DIR, label.name)
     for original_header in public_headers_artifacts:
