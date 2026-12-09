@@ -124,7 +124,7 @@ def convert_feature(feature, enabled = False):
 
     return legacy_feature(
         name = feature.name,
-        enabled = enabled or feature.enabled,
+        enabled = enabled,
         flag_sets = args.flag_sets,
         env_sets = args.env_sets,
         implies = sorted([ft.name for ft in feature.implies.to_list()]),
