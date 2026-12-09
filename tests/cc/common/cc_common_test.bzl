@@ -97,20 +97,92 @@ def _test_isolated_includes_impl(env, target):
     # Tests the (immediate) effect of declaring the includes attribute on a
     # cc_library.
     includes_root = target.label.package + "/bang_includes"
+    bin_includes_root = target[TestingAspectInfo].bin_path + "/" + includes_root
 
     subject = cc_info_subject.from_target(env, target)
-
-    expected_includes = [
-        includes_root,
-        target[TestingAspectInfo].bin_path + "/" + includes_root,
-    ]
 
     if bazel_features.cc.cc_common_is_in_rules_cc:
         # Relevant: https://github.com/bazelbuild/bazel/pull/25750:
         # "Use includes instead of system_includes for includes attr"
-        subject.compilation_context().include_dirs().contains_at_least(expected_includes)
+        subject.compilation_context().include_dirs().contains_at_least([includes_root])
+
+        # bang has no generated files, so there is no output directory to look for them in.
+        subject.compilation_context().include_dirs().contains_none_of([bin_includes_root])
+        subject.compilation_context().quote_include_dirs().contains_none_of([
+            target[TestingAspectInfo].bin_path,
+        ])
     else:
-        subject.compilation_context().system_include_dirs().contains_at_least(expected_includes)
+        subject.compilation_context().system_include_dirs().contains_at_least([
+            includes_root,
+            bin_includes_root,
+        ])
+
+def _transition_to_other_configuration_impl(_settings, _attr):
+    return {"//command_line_option:copt": ["-DOTHER_CONFIGURATION"]}
+
+_transition_to_other_configuration = transition(
+    implementation = _transition_to_other_configuration_impl,
+    inputs = [],
+    outputs = ["//command_line_option:copt"],
+)
+
+def _files_in_other_configuration_impl(ctx):
+    return [DefaultInfo(files = depset(ctx.files.srcs))]
+
+_files_in_other_configuration = rule(
+    implementation = _files_in_other_configuration_impl,
+    attrs = {
+        "srcs": attr.label_list(
+            allow_files = True,
+            cfg = _transition_to_other_configuration,
+        ),
+    },
+)
+
+def _test_include_dirs_for_generated_header_in_other_configuration(name):
+    util.helper_target(
+        native.genrule,
+        name = name + "/gen",
+        outs = [name + "/gen.h"],
+        cmd = "touch $@",
+    )
+    util.helper_target(
+        _files_in_other_configuration,
+        name = name + "/gen_in_other_configuration",
+        srcs = [name + "/gen"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/lib",
+        srcs = ["lib.cc"],
+        hdrs = [name + "/gen_in_other_configuration"],
+        includes = ["lib_includes"],
+    )
+
+    cc_analysis_test(
+        name = name,
+        impl = _test_include_dirs_for_generated_header_in_other_configuration_impl,
+        target = name + "/lib",
+    )
+
+def _test_include_dirs_for_generated_header_in_other_configuration_impl(env, target):
+    bin_path = target[TestingAspectInfo].bin_path
+    headers = target[CcInfo].compilation_context.direct_public_headers
+    env.expect.that_collection(headers).has_size(1)
+    header_root = headers[0].root.path
+    env.expect.that_str(header_root).not_equals(bin_path)
+
+    includes_root = target.label.package + "/lib_includes"
+    subject = cc_info_subject.from_target(env, target)
+    subject.compilation_context().quote_include_dirs().contains(header_root)
+    subject.compilation_context().quote_include_dirs().contains_none_of([bin_path])
+    subject.compilation_context().include_dirs().contains_at_least([
+        includes_root,
+        header_root + "/" + includes_root,
+    ])
+    subject.compilation_context().include_dirs().contains_none_of([
+        bin_path + "/" + includes_root,
+    ])
 
 def _no_virtual_includes_impl(env, target):
     subject = cc_info_subject.from_target(env, target)
@@ -913,6 +985,7 @@ def cc_common_tests(name):
             _test_strip_include_prefix_for_textual_headers_uses_system_include_paths,
             _test_strip_include_prefix_error_not_under_prefix,
             _test_create_compilation_context_headers_contain_direct_headers,
+            _test_include_dirs_for_generated_header_in_other_configuration,
         ])
     test_suite(
         name = name,

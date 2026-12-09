@@ -56,7 +56,6 @@ def _compute_public_headers(
         include_prefix,
         strip_include_prefix,
         label,
-        binfiles_dir,
         non_module_map_headers,
         is_sibling_repository_layout,
         shorten_virtual_includes,
@@ -159,6 +158,7 @@ def _compute_public_headers(
 
     module_map_headers = []
     virtual_to_original_headers_list = []
+    virtual_include_path = None
     source_package_path = package_source_root(label.workspace_name, label.package, is_sibling_repository_layout)
     if shorten_virtual_includes:
         virtual_include_dir = paths.join(_VIRTUAL_INCLUDES_DIR, "%x" % hash(paths.join(source_package_path, label.name)))
@@ -183,6 +183,7 @@ def _compute_public_headers(
             progress_message = "Symlinking virtual headers for %{label}",
             use_exec_root_for_source = USE_EXEC_ROOT_FOR_VIRTUAL_INCLUDES_SYMLINKS,
         )
+        virtual_include_path = paths.join(virtual_header.root.path, virtual_include_dir)
         module_map_headers.append(virtual_header)
         if config.coverage_enabled:
             virtual_to_original_headers_list.append((virtual_header.path, original_header.path))
@@ -193,7 +194,7 @@ def _compute_public_headers(
     return struct(
         headers = virtual_headers,
         module_map_headers = module_map_headers,
-        virtual_include_path = paths.join(binfiles_dir, virtual_include_dir),
+        virtual_include_path = virtual_include_path,
         virtual_to_original_headers = virtual_to_original_headers_list,
     )
 
@@ -411,8 +412,7 @@ def _init_cc_compilation_context(
         # to avoid adding a new field to CcCompilationHelper.
         # Once compile is in Starlark we can directly pass in actions here.
         ctx,
-        binfiles_dir,
-        genfiles_dir,
+        generated_input_roots,
         label,
         config,
         quote_include_dirs,
@@ -448,14 +448,19 @@ def _init_cc_compilation_context(
     # prefer the local include rather than the inherited one.
     # Add in the roots for well-formed include names for source files and
     # generated files. It is important that the execRoot (EMPTY_FRAGMENT) comes
-    # before the genfilesFragment to preferably pick up source files. Otherwise
+    # before the output roots to preferably pick up source files. Otherwise
     # we might pick up stale generated files.
+    # Generated files are looked up in the roots of this target's own generated inputs, which need
+    # not match ctx.bin_dir or ctx.genfiles_dir. Generated headers of deps are found through the
+    # include directories of their own compilation contexts.
     sibling_repo_layout = config.is_sibling_repository_layout()
     repo_name = label.workspace_name
     repo_path = repository_exec_path(repo_name, sibling_repo_layout)
-    gen_include_dir = _include_dir(genfiles_dir, repo_path, sibling_repo_layout)
-    bin_include_dir = _include_dir(binfiles_dir, repo_path, sibling_repo_layout)
-    quote_include_dirs_for_context = [repo_path, gen_include_dir, bin_include_dir] + quote_include_dirs
+    generated_include_dirs = [
+        _include_dir(root, repo_path, sibling_repo_layout)
+        for root in generated_input_roots
+    ]
+    quote_include_dirs_for_context = [repo_path] + generated_include_dirs + quote_include_dirs
     external = repo_name != "" and feature_configuration.is_enabled(feature_names.EXTERNAL_INCLUDE_PATHS)
     shorten_virtual_includes = feature_configuration.is_enabled(feature_names.SHORTEN_VIRTUAL_INCLUDES)
     skip_virtual_includes = feature_configuration.is_enabled(feature_names.SKIP_VIRTUAL_INCLUDES)
@@ -476,8 +481,7 @@ def _init_cc_compilation_context(
         include_dirs_for_context = []
 
         external_include_dirs.append(repo_path)
-        external_include_dirs.append(gen_include_dir)
-        external_include_dirs.append(bin_include_dir)
+        external_include_dirs.extend(generated_include_dirs)
         external_include_dirs.extend(quote_include_dirs)
         external_include_dirs.extend(system_include_dirs)
         external_include_dirs.extend(include_dirs)
@@ -489,7 +493,6 @@ def _init_cc_compilation_context(
         include_prefix,
         strip_include_prefix,
         label,
-        binfiles_dir,
         non_module_map_headers,
         sibling_repo_layout,
         shorten_virtual_includes,
@@ -510,7 +513,6 @@ def _init_cc_compilation_context(
         include_prefix,
         strip_include_prefix if STRIP_INCLUDE_PREFIX_APPLIES_TO_TEXTUAL_HEADERS else None,
         label,
-        binfiles_dir,
         non_module_map_headers,
         sibling_repo_layout,
         shorten_virtual_includes,
@@ -552,7 +554,6 @@ def _init_cc_compilation_context(
         include_prefix,
         strip_include_prefix,
         label,
-        binfiles_dir,
         non_module_map_headers,
         sibling_repo_layout,
         shorten_virtual_includes,

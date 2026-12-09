@@ -25,6 +25,7 @@ load(
     "CPP_SOURCE_TYPE_HEADER",
     "CPP_SOURCE_TYPE_SOURCE",
     "extensions",
+    "generated_file_roots",
     "should_create_per_object_debug_info",
     _use_pic_for_binaries = "use_pic_for_binaries",
     _use_pic_for_dynamic_libs = "use_pic_for_dynamic_libs",
@@ -291,8 +292,16 @@ def compile(
 
     public_compilation_context, implementation_deps_context = cc_compilation_helper.init_cc_compilation_context(
         ctx = ctx,
-        binfiles_dir = ctx.bin_dir.path,
-        genfiles_dir = ctx.genfiles_dir.path,
+        generated_input_roots = generated_file_roots(
+            public_hdrs_artifacts,
+            private_hdrs_artifacts,
+            textual_hdrs_list,
+            separate_module_headers,
+            _to_file_list(srcs),
+            _to_file_list(module_interfaces),
+            additional_inputs,
+            non_compilation_additional_inputs,
+        ),
         label = label,
         config = ctx.configuration,
         quote_include_dirs = quote_includes,

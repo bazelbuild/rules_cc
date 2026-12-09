@@ -133,9 +133,9 @@ specify the entire workspace path in their
 <code>#import/#include</code> statements.
 <p>
 The paths are interpreted relative to the package directory, and the
-genfiles and bin roots (e.g. <code>blaze-genfiles/pkg/includedir</code>
-and <code>blaze-out/pkg/includedir</code>) are included in addition to the
-actual client root.
+output roots of the target's generated sources and headers (e.g.
+<code>blaze-out/k8-fastbuild/bin/pkg/includedir</code>) are included in addition
+to the actual client root.
 <p>
 Unlike <a href="${link objc_library.copts}">COPTS</a>, these flags are added for this rule
 and every rule that depends on it. (Note: not the rules it depends upon!) Be
