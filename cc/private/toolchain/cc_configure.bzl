@@ -13,26 +13,18 @@
 # limitations under the License.
 """Rules for configuring the C++ toolchain (experimental)."""
 
-load("@bazel_features//:features.bzl", "bazel_features")
 load(":lib_cc_configure.bzl", "copy_file", "get_cpu_value")
 load(":unix_cc_configure.bzl", "configure_unix_toolchain")
 load(":windows_cc_configure.bzl", "configure_windows_toolchain")
 
 def _should_disable_toolchain(repository_ctx):
-    """Returns true if the toolchain should be disabled based on environment variables."""
-    env = repository_ctx.os.environ
-    if env.get("BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN") == "1":
-        return True
+    """Returns true if the toolchain should be disabled for this host."""
 
-    # Keep macOS toolchain before bazel 9.x
-    if not bazel_features.cc.cc_common_is_in_rules_cc:
-        return False
-
-    macos_legacy_support = env.get("BAZEL_USE_LEGACY_MACOS_TOOLCHAIN", "0") == "1"
-    if repository_ctx.os.name.startswith("mac os") and not macos_legacy_support:
-        return True
-
-    return False
+    # apple_support provides the macOS toolchain.
+    return (
+        repository_ctx.os.name.startswith("mac os") or
+        repository_ctx.os.environ.get("BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN") == "1"
+    )
 
 def cc_autoconf_toolchains_impl(repository_ctx):
     """Generate BUILD file with 'toolchain' targets for the local host C++ toolchain.
@@ -55,7 +47,7 @@ def cc_autoconf_toolchains_impl(repository_ctx):
             {"%{name}": get_cpu_value(repository_ctx)},
         )
     else:
-        repository_ctx.file("BUILD", "# C++ toolchain autoconfiguration was disabled by BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 or BAZEL_USE_LEGACY_MACOS_TOOLCHAIN=0.")
+        repository_ctx.file("BUILD", "# C++ toolchain autoconfiguration was disabled for this host.")
 
     if hasattr(repository_ctx, "repo_metadata"):
         return repository_ctx.repo_metadata(reproducible = True)
@@ -64,7 +56,6 @@ def cc_autoconf_toolchains_impl(repository_ctx):
 cc_autoconf_toolchains = repository_rule(
     environ = [
         "BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN",
-        "BAZEL_USE_LEGACY_MACOS_TOOLCHAIN",
     ],
     implementation = cc_autoconf_toolchains_impl,
     configure = True,
@@ -140,7 +131,6 @@ cc_autoconf = repository_rule(
         "BAZEL_TARGET_LIBC",
         "BAZEL_TARGET_SYSTEM",
         "BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN",
-        "BAZEL_USE_LEGACY_MACOS_TOOLCHAIN",
         "BAZEL_USE_LLVM_NATIVE_COVERAGE",
         "BAZEL_WIN32_WINNT",
         "BAZEL_LLVM",
@@ -150,7 +140,6 @@ cc_autoconf = repository_rule(
         "CC_CONFIGURE_DEBUG",
         "CC_TOOLCHAIN_NAME",
         "CPLUS_INCLUDE_PATH",
-        "DEVELOPER_DIR",
         "GCOV",
         "LIBTOOL",
         "HOMEBREW_RUBY_PATH",
