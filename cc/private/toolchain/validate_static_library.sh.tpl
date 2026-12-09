@@ -30,7 +30,7 @@ set -euo pipefail
 #    of nm because it is not in POSIX and demangled names may not be unique
 #    (https://gcc.gnu.org/bugzilla/show_bug.cgi?id=35201).
 DUPLICATE_SYMBOLS=$(
-  "%{nm}" -A -g -P %{nm_extra_args} "$1" |
+  "%{nm}" -A -g -P "$1" |
   sed -E -e 's/.*\[([^][]+)\]: (.+) ([A-TX-Z]) [a-f0-9]+ [a-f0-9]+/\1: \3 \2/g' -e t -e d |
   LC_ALL=C sort -k 3 |
   LC_ALL=C uniq -D -f 2 |

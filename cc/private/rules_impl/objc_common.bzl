@@ -75,7 +75,10 @@ def _create_context_and_provider(
             cc_linking_contexts.append(dep[CcInfo].linking_context)
 
     implementation_cc_compilation_contexts = []
+    implementation_objc_providers = []
     for impl_dep in implementation_deps:
+        if ObjcInfo in impl_dep:
+            implementation_objc_providers.append(impl_dep[ObjcInfo])
         implementation_cc_compilation_contexts.append(impl_dep[CcInfo].compilation_context)
         cc_linking_contexts.append(impl_dep[CcInfo].linking_context)
 
@@ -95,7 +98,9 @@ def _create_context_and_provider(
 
     # buildifier: disable=unsorted-dict-items
     objc_compilation_context_kwargs = {
-        "providers": objc_providers,
+        # implementation_objc_providers is passed only here for private -I flags
+        # and is intentionally omitted from objc_provider_kwargs above.
+        "providers": objc_providers + implementation_objc_providers,
         "cc_compilation_contexts": cc_compilation_contexts,
         "implementation_cc_compilation_contexts": implementation_cc_compilation_contexts,
         "public_hdrs": [],
