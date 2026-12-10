@@ -34,7 +34,7 @@ load(
 )
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
-load("@rules_cc//cc/toolchains:feature_injection.bzl", "FeatureInfo", "convert_feature")
+load("@rules_cc//cc/toolchains:feature_injection.bzl", "FeatureInfo", "convert_extra_features")
 
 def _cpp_module_extension(compiler):
     """Returns the BMI/CMI file extension for cpp_module artifact_name_pattern."""
@@ -1895,8 +1895,10 @@ def _impl(ctx):
     if symbol_check:
         features.append(symbol_check)
 
-    extra_rules_based_features = depset(ctx.attr.extra_enabled_features + ctx.attr.extra_known_features)
-    features.extend([convert_feature(extra_feature[FeatureInfo], enabled = extra_feature in ctx.attr.extra_enabled_features) for extra_feature in extra_rules_based_features.to_list()])
+    features.extend(convert_extra_features(
+        enabled = ctx.attr.extra_enabled_features,
+        known = ctx.attr.extra_known_features,
+    ))
 
     features.extend([
         trace_feature,
