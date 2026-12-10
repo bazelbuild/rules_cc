@@ -1,6 +1,20 @@
 module(
     name = "rules_cc",
     version = "0.0.0",
+    bazel_compatibility = [
+        ">=7.7.0",
+        "-8.0.0",
+        "-8.0.1",
+        "-8.1.0",
+        "-8.1.1",
+        "-8.2.0",
+        "-8.2.1",
+        "-8.3.0",
+        "-8.3.1",
+        "-8.4.0",
+        "-8.4.1",
+        "-8.4.2",
+    ],
     compatibility_level = 1,
 )
 
@@ -20,6 +34,26 @@ register_toolchains(
     "@local_config_cc_toolchains//:all",
     "@local_config_apple_cc_toolchains//:all",
     "//cc/private/toolchain/test:default_test_runner_toolchain",
+)
+
+flag_alias(
+    name = "incompatible_builtin_objc_strip_action",
+    starlark_flag = "//cc:incompatible_builtin_objc_strip_action",
+)
+
+flag_alias(
+    name = "incompatible_disallow_sdk_frameworks_attributes",
+    starlark_flag = "//cc:incompatible_disallow_sdk_frameworks_attributes",
+)
+
+flag_alias(
+    name = "incompatible_objc_alwayslink_by_default",
+    starlark_flag = "//cc:incompatible_objc_alwayslink_by_default",
+)
+
+flag_alias(
+    name = "incompatible_strip_executable_safely",
+    starlark_flag = "//cc:incompatible_strip_executable_safely",
 )
 
 bazel_dep(name = "rules_shell", version = "0.2.0", dev_dependency = True)
