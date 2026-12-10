@@ -20,7 +20,7 @@ Only use those within C++ implementation. The others need to go through cc_commo
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/private:paths.bzl", "is_path_absolute")
-load("//cc/private:toolchain_types.bzl", _CC_RUNTIMES_TOOLCHAIN_TYPE = "CC_RUNTIMES_TOOLCHAIN_TYPE")
+load("//cc/private:toolchain_types.bzl", _CC_RUNTIMES_TOOLCHAIN_TYPE = "CC_RUNTIMES_TOOLCHAIN_TYPE", _CC_TOOLCHAIN_TYPE = "CC_TOOLCHAIN_TYPE")
 load("//cc/private:visibility.bzl", _CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES = "CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES", _PRIVATE_STARLARKIFICATION_ALLOWLIST = "PRIVATE_STARLARKIFICATION_ALLOWLIST", _check_private_api = "check_private_api", _wrap_with_check_private_api = "wrap_with_check_private_api")
 
 check_private_api = _check_private_api
@@ -80,6 +80,28 @@ def get_cc_runtimes_copts(ctx):
     """
     cc_runtimes_toolchain = ctx.toolchains[CC_RUNTIMES_TOOLCHAIN_TYPE]
     return cc_runtimes_toolchain.cc_runtimes_info.copts if cc_runtimes_toolchain else []
+
+def exec_group_can_run_cc_toolchain(ctx, exec_group, cc_toolchain):
+    """Returns whether actions in `exec_group` can run the tools of `cc_toolchain`.
+
+    They can't if the exec group resolved another C++ toolchain or none, for example because it
+    has different execution constraints than the C++ toolchain type.
+
+    Args:
+      ctx: The rule context.
+      exec_group: The name of the exec group.
+      cc_toolchain: The CcToolchainInfo that provides the tools.
+
+    Returns:
+      Whether `exec_group` resolved `cc_toolchain` or doesn't request a C++ toolchain.
+    """
+    toolchains = ctx.exec_groups[exec_group].toolchains
+    if _CC_TOOLCHAIN_TYPE not in toolchains:
+        return True
+    toolchain_info = toolchains[_CC_TOOLCHAIN_TYPE]
+    if hasattr(toolchain_info, "cc_provider_in_toolchain"):
+        toolchain_info = getattr(toolchain_info, "cc", toolchain_info)
+    return toolchain_info != None and toolchain_info._toolchain_label == cc_toolchain._toolchain_label
 
 def get_fdo_build_stamp(cpp_configuration, fdo_context, feature_configuration):
     """Returns the FDO build stamp.
