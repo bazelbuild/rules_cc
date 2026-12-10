@@ -79,6 +79,17 @@ _dummy_file = rule(
     attrs = {"filename": attr.string(mandatory = True)},
 )
 
+def _dummy_directory_impl(ctx):
+    out = ctx.actions.declare_directory(ctx.label.name)
+    ctx.actions.run_shell(
+        outputs = [out],
+        command = "mkdir -p " + out.path,
+        mnemonic = "DummyDirectory",
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+_dummy_directory = rule(implementation = _dummy_directory_impl)
+
 def _dummy_lib_and_bin_setup(name, filename):
     lib_target = name + "_lib"
     util.helper_target(
@@ -569,7 +580,94 @@ def _test_cc_import_linker_inputs_override_whole_archive_impl(env, target):
             "{bindir}/{package}/lib{test_name}_a.lo",
         )
 
+def _test_tree_artifact_objects_are_not_wrapped_in_start_end_lib(name):
+    util.helper_target(
+        _dummy_directory,
+        name = name + "_srcs",
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "_lib",
+        srcs = ["a.cc"],
+    )
+    util.helper_target(
+        cc_binary,
+        name = name + "_bin",
+        srcs = [name + "_srcs"],
+        deps = [name + "_lib"],
+    )
+
+    cc_analysis_test(
+        name = name,
+        impl = _test_tree_artifact_objects_are_not_wrapped_in_start_end_lib_impl,
+        target = name + "_bin",
+        test_features = ["supports_start_end_lib"],
+        attrs = {
+            "_is_macos": attr.label(default = "@platforms//os:macos"),
+        },
+    )
+
+def _test_tree_artifact_objects_are_not_wrapped_in_start_end_lib_impl(env, target):
+    action = link_action_subject.from_target(env, target)
+
+    tree_artifact_objects = "{bindir}/{package}/_objs/{test_name}_bin/{test_name}_srcs"
+    is_macos = env.ctx.target_platform_has_constraint(env.ctx.attr._is_macos[platform_common.ConstraintValueInfo])
+    if is_macos:
+        tree_artifact_objects = "-Wl,-force_load," + tree_artifact_objects
+
+    # The objects of the binary itself are linked unconditionally, whereas the objects of its
+    # dependency are still wrapped in --start-lib/--end-lib.
+    action.argv().contains_at_least([
+        tree_artifact_objects,
+        "-Wl,--start-lib",
+        "{bindir}/{package}/_objs/{test_name}_lib/a.o",
+        "-Wl,--end-lib",
+    ]).in_order()
+    action.argv().transform(
+        desc = "args before first start-lib",
+        loop = lambda args: args[:args.index("-Wl,--start-lib")] if "-Wl,--start-lib" in args else args,
+    ).contains(tree_artifact_objects)
+
+def _test_nodeps_library_tree_artifact_objects_are_not_wrapped_in_start_end_lib(name):
+    util.helper_target(
+        _dummy_directory,
+        name = name + "_srcs",
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "_lib",
+        srcs = [name + "_srcs"],
+    )
+
+    cc_analysis_test(
+        name = name,
+        impl = _test_nodeps_library_tree_artifact_objects_are_not_wrapped_in_start_end_lib_impl,
+        target = name + "_lib",
+        test_features = ["supports_dynamic_linker", "supports_start_end_lib"],
+        attrs = {
+            "_is_macos": attr.label(default = "@platforms//os:macos"),
+        },
+    )
+
+def _test_nodeps_library_tree_artifact_objects_are_not_wrapped_in_start_end_lib_impl(env, target):
+    action = _cc_library_nodeps_dynamic_library_action(env, target)
+
+    tree_artifact_objects = "{bindir}/{package}/_objs/{test_name}_lib/{test_name}_srcs"
+    is_macos = env.ctx.target_platform_has_constraint(env.ctx.attr._is_macos[platform_common.ConstraintValueInfo])
+    if is_macos:
+        tree_artifact_objects = "-Wl,-force_load," + tree_artifact_objects
+
+    # Nothing in the library references the symbols of the object files, which must be linked
+    # nevertheless so that the library provides them to its dependents.
+    action.argv().contains(tree_artifact_objects)
+    action.argv().not_contains("-Wl,--start-lib")
+
 def link_build_variables_tests(name):
+    """Creates the test suite for link build variables tests.
+
+    Args:
+        name: The name of the test suite.
+    """
     tests = [
         _test_force_pic_build_variable,
         _test_libraries_to_link_are_exported,
@@ -599,6 +697,11 @@ def link_build_variables_tests(name):
         _test_user_link_flags_with_linkopt_option,
         _test_linker_inputs_override_whole_archive,
     ]
+    if bazel_features.cc.cc_common_is_in_rules_cc:
+        tests.extend([
+            _test_tree_artifact_objects_are_not_wrapped_in_start_end_lib,
+            _test_nodeps_library_tree_artifact_objects_are_not_wrapped_in_start_end_lib,
+        ])
     if bazel_features.rules.analysis_tests_can_transition_on_experimental_incompatible_flags and bazel_features.cc.cc_common_is_in_rules_cc:
         tests.append(_test_cc_import_linker_inputs_override_whole_archive)
 

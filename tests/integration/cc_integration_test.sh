@@ -2592,4 +2592,56 @@ EOF
   fi
 }
 
+function test_tree_artifact_objects_are_linked_unconditionally() {
+  local -r pkg="${FUNCNAME[0]}"
+  mkdir -p "$pkg"
+  cat > "$pkg/defs.bzl" <<'EOF'
+def _gen_srcs_impl(ctx):
+    out = ctx.actions.declare_directory(ctx.label.name)
+    ctx.actions.run_shell(
+        inputs = ctx.files.srcs,
+        outputs = [out],
+        command = "mkdir -p {out} && cp {srcs} {out}".format(
+            out = out.path,
+            srcs = " ".join([src.path for src in ctx.files.srcs]),
+        ),
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+gen_srcs = rule(
+    implementation = _gen_srcs_impl,
+    attrs = {"srcs": attr.label_list(allow_files = True)},
+)
+EOF
+  cat > "$pkg/BUILD" <<'EOF'
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load(":defs.bzl", "gen_srcs")
+
+gen_srcs(
+    name = "gen",
+    srcs = ["registered.cc"],
+)
+
+cc_binary(
+    name = "main",
+    srcs = [
+        "main.cc",
+        ":gen",
+    ],
+)
+EOF
+  # Nothing references this object file, but it is part of the binary's sources.
+  cat > "$pkg/registered.cc" <<'EOF'
+#include <cstdio>
+
+static int registered = (std::puts("registered"), 0);
+EOF
+  cat > "$pkg/main.cc" <<'EOF'
+int main() { return 0; }
+EOF
+
+  bazel run "//$pkg:main" >& "$TEST_log" || fail "Expected build to succeed"
+  expect_log "registered"
+}
+
 run_suite "cc_integration_test"
