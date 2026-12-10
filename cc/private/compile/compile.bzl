@@ -41,7 +41,7 @@ load(
     "get_module_map_name",
 )
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
-load("//cc/private/compile:cc_compilation_helper.bzl", "cc_compilation_helper", "dotd_files_enabled", "serialized_diagnostics_file_enabled")
+load("//cc/private/compile:cc_compilation_helper.bzl", "cc_compilation_helper", "dotd_files_enabled", "serialized_diagnostics_file_enabled", "use_dotd_file")
 load("//cc/private/compile:cc_compilation_outputs.bzl", "create_compilation_outputs_internal")
 load("//cc/private/compile:compile_action_templates.bzl", "create_compile_action_templates")
 load(
@@ -538,7 +538,7 @@ def _create_scan_deps_action(
     dotd_file = None
     if (
         dotd_files_enabled(language, cpp_configuration, feature_configuration) and
-        _use_dotd_file(feature_configuration, source_artifact)
+        use_dotd_file(feature_configuration, source_artifact)
     ):
         dotd_file = _get_compile_output_file(
             action_construction_context,
@@ -1350,7 +1350,7 @@ def _create_cc_compile_actions(
             ),
         ) if (
             dotd_files_enabled(language, cpp_configuration, feature_configuration) and
-            _use_dotd_file(feature_configuration, source_file)
+            use_dotd_file(feature_configuration, source_file)
         ) else None
         diagnostics_file = _get_compile_output_file(
             action_construction_context,
@@ -2006,7 +2006,7 @@ def _create_module_codegen_action(
 
     dotd_file = None
     if (dotd_files_enabled(language, cpp_configuration, feature_configuration) and
-        _use_dotd_file(feature_configuration, module)):
+        use_dotd_file(feature_configuration, module)):
         dotd_file = _get_compile_output_file(
             ctx = action_construction_context,
             label = label,
@@ -2167,15 +2167,6 @@ def _get_compile_output_file(ctx, label, *, output_name, configuration):
     )
     return file
 
-def _use_dotd_file(feature_configuration, source_file):
-    extension = "." + source_file.extension if source_file.extension else ""
-    header_discover_required = extension not in (extensions.ASSEMBLER + extensions.CPP_MODULE)
-    use_header_modules = (
-        feature_configuration.is_enabled(feature_names.USE_HEADER_MODULES) and
-        extension in extensions.CC_SOURCE + extensions.CC_HEADER + extensions.CPP_MODULE_MAP
-    )
-    return header_discover_required and not use_header_modules
-
 def _calculate_output_name_map_by_type(sources, prefix_dir):
     return (
         _calculate_output_name_map(
@@ -2245,7 +2236,7 @@ def _maybe_declare_dotd_file(
         configuration,
         feature_configuration):
     dotd_file = None
-    if (_use_dotd_file(feature_configuration, source_artifact)):
+    if (use_dotd_file(feature_configuration, source_artifact)):
         dotd_base_name = output_name
         if category != artifact_category.OBJECT_FILE and category != artifact_category.PROCESSED_HEADER:
             dotd_base_name = _cc_internal.get_artifact_name_for_category(

@@ -16,6 +16,7 @@
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load(
     "//cc/common:cc_helper_internal.bzl",
+    "extensions",
     "get_relative_path",
     "package_source_root",
     "repository_exec_path",
@@ -730,3 +731,13 @@ def serialized_diagnostics_file_enabled(feature_configuration):
 cc_compilation_helper = struct(
     init_cc_compilation_context = _init_cc_compilation_context,
 )
+
+# buildifier: disable=function-docstring
+def use_dotd_file(feature_configuration, source_file):
+    extension = "." + source_file.extension if source_file.extension else ""
+    header_discover_required = extension not in (extensions.ASSEMBLER + extensions.CPP_MODULE)
+    use_header_modules = (
+        feature_configuration.is_enabled(feature_names.USE_HEADER_MODULES) and
+        extension in (extensions.CC_SOURCE + extensions.CC_HEADER + extensions.CPP_MODULE_MAP)
+    )
+    return header_discover_required and not use_header_modules
