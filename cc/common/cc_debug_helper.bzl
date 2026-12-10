@@ -18,6 +18,7 @@ load("//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
 load("//cc/private:visibility.bzl", "PUBLIC_IF_NOT_GOOGLE")
 load(":cc_common.bzl", "cc_common")
 load(":cc_helper.bzl", "linker_mode")
+load(":cc_helper_internal.bzl", "exec_group_can_run_cc_toolchain")
 
 visibility(PUBLIC_IF_NOT_GOOGLE)
 
@@ -93,6 +94,8 @@ def create_debug_packager_actions(
     )
     packager["outputs"].append(dwp_output)
     packager["arguments"].add("-o", dwp_output)
+    if dwp_exec_group and not exec_group_can_run_cc_toolchain(ctx, dwp_exec_group, cc_toolchain):
+        dwp_exec_group = None
     ctx.actions.run(
         mnemonic = "CcGenerateDwp",
         tools = packager["tools"],

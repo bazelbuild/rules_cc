@@ -14,6 +14,7 @@
 """Common functions that create C++ link and LTO indexing action."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
+load("//cc/common:cc_helper_internal.bzl", "exec_group_can_run_cc_toolchain")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/common:semantics.bzl", "semantics")
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
@@ -392,7 +393,8 @@ def _create_action(
     exec_group = None
     toolchain = None
 
-    if "cpp_link" in _cc_internal.actions2ctx_cheat(actions).exec_groups:
+    if ("cpp_link" in _cc_internal.actions2ctx_cheat(actions).exec_groups and
+        exec_group_can_run_cc_toolchain(_cc_internal.actions2ctx_cheat(actions), "cpp_link", cc_toolchain)):
         # TODO(b/338618120): ^ remove cheat, no idea how though, maybe always use cpp_link exec group?
         exec_group = "cpp_link"
     elif semantics.toolchain in _cc_internal.actions2ctx_cheat(actions).toolchains:
