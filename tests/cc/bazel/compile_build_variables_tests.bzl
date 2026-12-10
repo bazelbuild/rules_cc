@@ -64,11 +64,6 @@ def _test_external_include_paths_variable_impl(env, target):
         ),
         # buildifier: disable=external-path
         "external/{repo}".format(repo = pkg_repo_name),
-        # buildifier: disable=external-path
-        "{bin_path}/external/{repo}".format(
-            bin_path = bin_path,
-            repo = pkg_repo_name,
-        ),
     ])
 
 def compile_build_variables_tests(name, **kwargs):

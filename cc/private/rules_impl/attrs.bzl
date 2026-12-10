@@ -142,8 +142,9 @@ very careful, since this may have far-reaching effects. When the include path is
 only needed to compile this target, use
 <a href="#cc_binary.local_includes"><code>local_includes</code></a> instead.
 <p>
-The added <code>include</code> paths will include generated files as well as
-files in the source tree.
+The added <code>include</code> paths will include files in the source tree as well
+as the generated files of this target, i.e. those in its <code>srcs</code>,
+<code>hdrs</code> and <code>textual_hdrs</code>.
 </p>
 """),
     "local_includes": attr.string_list(doc = """
@@ -157,8 +158,9 @@ POSIX system with typical feature definitions will produce
 Unlike <a href="#cc_binary.includes">INCLUDES</a>, these flags are added for
 this target and not added to every target that depends on it.
 
-The <code>local_includes</code> paths will include generated files as well as files
-in the source tree.
+The <code>local_includes</code> paths will include files in the source tree as well
+as the generated files of this target, i.e. those in its <code>srcs</code>,
+<code>hdrs</code> and <code>textual_hdrs</code>.
 """),
     "defines": attr.string_list(doc = """
 List of defines to add to the compile line of this and all dependent targets.

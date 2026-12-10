@@ -478,3 +478,25 @@ def root_relative_path(file):
 
     # This is a file in an external repo, skip over the repo name.
     return short_path[short_path.index("/", 3) + 1:]
+
+def generated_file_roots(*file_lists):
+    """Returns the roots of the generated files among the given files.
+
+    A generated file is only guaranteed to be located under the output directory of the target that
+    generates it, which can differ from that of the target that consumes it. Paths that are used to
+    find generated files, such as include directories, should therefore be derived from the files'
+    roots rather than from the consuming target's `ctx.bin_dir` or `ctx.genfiles_dir`.
+
+    Args:
+        *file_lists: (list[File]) Lists of files.
+
+    Returns:
+        (list[str]) The distinct root paths of the generated files, in the order of first
+        occurrence.
+    """
+    roots = {}
+    for files in file_lists:
+        for file in files:
+            if not file.is_source:
+                roots[file.root.path] = None
+    return list(roots.keys())
