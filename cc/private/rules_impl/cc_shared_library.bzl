@@ -310,6 +310,9 @@ following:
     },  # buildifier: disable=unsorted-dict-items
     toolchains = use_cc_toolchain() + semantics.get_runtimes_toolchain(),
     fragments = ["cpp"] + semantics.additional_fragments(),
+    exec_groups = {
+        "cpp_compile": exec_group(toolchains = use_cc_toolchain()),
+    },
 )
 
 def _is_non_empty_list_or_select(value, attr):
