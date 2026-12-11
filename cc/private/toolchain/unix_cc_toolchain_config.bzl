@@ -656,6 +656,7 @@ def _impl(ctx):
         provides = ["profile"],
     )
 
+    supports_dynamic_library_deps_feature = feature(name = "supports_dynamic_library_deps", enabled = True)
     supports_dynamic_linker_feature = feature(name = "supports_dynamic_linker", enabled = True)
 
     user_compile_flags_feature = feature(
@@ -1876,6 +1877,7 @@ def _impl(ctx):
         default_link_libs_feature,
         static_libgcc_feature,
         fdo_optimize_feature,
+        supports_dynamic_library_deps_feature,
         supports_dynamic_linker_feature,
         fastbuild_feature,
         dbg_feature,

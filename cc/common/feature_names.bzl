@@ -65,6 +65,7 @@ feature_names = struct(
     SKIP_VIRTUAL_INCLUDES = "skip_virtual_includes",
     SPLIT_FUNCTIONS = "split_functions",
     STATIC_LINK_CPP_RUNTIMES = "static_link_cpp_runtimes",
+    SUPPORTS_DYNAMIC_LIBRARY_DEPS = "supports_dynamic_library_deps",
     SUPPORTS_DYNAMIC_LINKER = "supports_dynamic_linker",
     SUPPORTS_INTERFACE_SHARED_LIBRARIES = "supports_interface_shared_libraries",
     SUPPORTS_PIC = "supports_pic",
