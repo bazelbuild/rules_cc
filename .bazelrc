@@ -5,3 +5,9 @@ common:windows --remote_download_all
 common --check_direct_dependencies=off
 
 test --test_env=PATH=/bin:/usr/bin:/usr/local/bin
+
+# //cc/coverage is compiled in every depending repository that runs a cc_test,
+# so a warning there is a warning in every user's build.
+build:linux --per_file_copt=cc/coverage/.*@-Wall,-Wextra,-Wpedantic,-Werror
+build:macos --per_file_copt=cc/coverage/.*@-Wall,-Wextra,-Wpedantic,-Werror
+build:windows --per_file_copt=cc/coverage/.*@/W4,/WX
