@@ -24,6 +24,30 @@ EOF
   expect_log "Hit me baby one more time!"
 }
 
+function test_save_temps_with_warnings_as_errors() {
+  if is_windows || ! command -v clang >/dev/null; then
+    echo "Skipping Unix Clang toolchain test."
+    return 0
+  fi
+
+  cat > BUILD << EOF
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "lib",
+    srcs = ["source.c"],
+)
+EOF
+  echo 'int answer(void) { return 42; }' > source.c
+
+  bazel build --repo_env=CC="$(command -v clang)" --repo_env=BAZEL_USE_LEGACY_MACOS_TOOLCHAIN=1 \
+      --save_temps --features=treat_warnings_as_errors //:lib >& "$TEST_log" || fail "Build failed"
+
+  for ext in i s; do
+    compgen -G "bazel-bin/_objs/lib/source*.$ext" >/dev/null || fail "Missing .$ext output"
+  done
+}
+
 function test_simple_compile_stripped() {
   cat > "BUILD" << EOF
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")

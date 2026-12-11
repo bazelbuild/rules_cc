@@ -21,8 +21,6 @@ flag_sets {
   actions: "c++-compile"
   actions: "c++-module-codegen"
   actions: "c++-module-compile"
-  actions: "c++-module-deps-scanning"
-  actions: "c++20-module-codegen"
   actions: "c-compile"
   actions: "clif-match"
   actions: "linkstamp-compile"
@@ -32,8 +30,13 @@ flag_sets {
   actions: "preprocess-assemble"
   flag_groups {
     expand_if_available: "source_file"
-    flags: "-c"
-    flags: "%{source_file}"
+    flag_groups {
+      expand_if_not_available: "output_preprocess_file"
+      flag_groups {
+        expand_if_not_available: "output_assembly_file"
+        flags: "-c"
+      }
+    }
   }
 }
 flag_sets {
@@ -42,12 +45,33 @@ flag_sets {
     expand_if_available: "source_file"
     flags: "-x"
     flags: "c++-module"
-    flags: "-c"
-    flags: "%{source_file}"
   }
 }
 flag_sets {
+  actions: "c++-module-deps-scanning"
+  actions: "c++20-module-codegen"
+  actions: "c++20-module-compile"
+  flag_groups {
+    expand_if_available: "source_file"
+    flags: "-c"
+  }
+}
+flag_sets {
+  actions: "assemble"
+  actions: "c++-compile"
   actions: "c++-header-parsing"
+  actions: "c++-module-codegen"
+  actions: "c++-module-compile"
+  actions: "c++-module-deps-scanning"
+  actions: "c++20-module-codegen"
+  actions: "c++20-module-compile"
+  actions: "c-compile"
+  actions: "clif-match"
+  actions: "linkstamp-compile"
+  actions: "lto-backend"
+  actions: "objc++-compile"
+  actions: "objc-compile"
+  actions: "preprocess-assemble"
   flag_groups {
     expand_if_available: "source_file"
     flags: "%{source_file}"
