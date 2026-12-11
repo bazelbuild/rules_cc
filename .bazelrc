@@ -5,3 +5,9 @@ common:windows --remote_download_all
 common --check_direct_dependencies=off
 
 test --test_env=PATH=/bin:/usr/bin:/usr/local/bin
+
+# Build the C runfiles library as strict ISO C with warnings as errors. This
+# applies to builds in this repo only; the library target carries no copts.
+build:linux --per_file_copt=cc/runfiles/.*[.]c$@-std=c11,-Wall,-Wextra,-Wpedantic,-Werror
+build:macos --per_file_copt=cc/runfiles/.*[.]c$@-std=c11,-Wall,-Wextra,-Wpedantic,-Werror
+build:windows --per_file_copt=cc/runfiles/.*[.]c$@/W4,/WX
