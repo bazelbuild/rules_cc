@@ -234,7 +234,7 @@ the order documented for [`cc_toolchain`](toolchain_api.md#cc_toolchain)):
       name = "opt_compile_flags",
       actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
       args = ["-O2"],
-      requires_any_of = ["@rules_cc//cc/toolchains/features:opt"],
+      requires_any_of = [":opt"],
   )
 
   cc_feature(
