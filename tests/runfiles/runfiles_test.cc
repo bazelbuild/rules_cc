@@ -15,7 +15,11 @@
 #include "rules_cc/cc/runfiles/runfiles.h"
 
 #ifdef _WIN32
+#include <stdio.h>
 #include <windows.h>
+#else
+#include <errno.h>
+#include <sys/stat.h>
 #endif  // _WIN32
 
 #include <fstream>
@@ -34,6 +38,9 @@ namespace cc {
 namespace runfiles {
 namespace {
 
+#ifdef _WIN32
+using rules_cc::cc::runfiles::testing::TestOnly_AsExtendedWindowsPath;
+#endif  // _WIN32
 using rules_cc::cc::runfiles::testing::TestOnly_IsAbsolute;
 using rules_cc::cc::runfiles::testing::TestOnly_PathsFrom;
 using std::cerr;
@@ -131,31 +138,50 @@ RunfilesTest::MockFile* RunfilesTest::MockFile::Create(
 #ifdef _WIN32
   while ((i = name.find_first_of("/\\", i + 1)) != string::npos) {
     string d = tmp + "\\" + name.substr(0, i);
-    if (!CreateDirectoryA(d.c_str(), nullptr)) {
+    if (!::CreateDirectoryW(TestOnly_AsExtendedWindowsPath(d).c_str(),
+                            nullptr) &&
+        ::GetLastError() != ERROR_ALREADY_EXISTS) {
       cerr << "ERROR: " << __FILE__ << "(" << __LINE__
            << "): failed to create directory \"" << d << "\"" << endl;
       return nullptr;
     }
   }
+  FILE* fp = _wfopen(TestOnly_AsExtendedWindowsPath(path).c_str(), L"wt");
+  if (fp == nullptr) {
+    cerr << "ERROR: " << __FILE__ << "(" << __LINE__
+         << "): failed to create file \"" << path << "\"" << endl;
+    return nullptr;
+  }
+  for (const auto& line : lines) {
+    fputs(line.c_str(), fp);
+    fputc('\n', fp);
+  }
+  fclose(fp);
 #else
   while ((i = name.find_first_of('/', i + 1)) != string::npos) {
     string d = tmp + "/" + name.substr(0, i);
-    if (mkdir(d.c_str(), 0777)) {
+    if (mkdir(d.c_str(), 0777) && errno != EEXIST) {
       cerr << "ERROR: " << __FILE__ << "(" << __LINE__
            << "): failed to create directory \"" << d << "\"" << endl;
       return nullptr;
     }
   }
-#endif
 
   auto stm = std::ofstream(path);
   for (auto i : lines) {
     stm << i << std::endl;
   }
+#endif
   return new MockFile(path);
 }
 
-RunfilesTest::MockFile::~MockFile() { std::remove(path_.c_str()); }
+RunfilesTest::MockFile::~MockFile() {
+#ifdef _WIN32
+  ::DeleteFileW(TestOnly_AsExtendedWindowsPath(path_).c_str());
+#else
+  std::remove(path_.c_str());
+#endif
+}
 
 TEST_F(RunfilesTest, CreatesManifestBasedRunfilesFromManifestNextToBinary) {
   unique_ptr<MockFile> mf(MockFile::Create(
@@ -931,6 +957,125 @@ TEST_F(RunfilesTest, InvalidRepoMapping) {
                                           /*source_repository=*/"", &error));
   EXPECT_EQ(r, nullptr);
   EXPECT_TRUE(error.find("bad repository mapping") != string::npos);
+}
+
+TEST_F(RunfilesTest, LongPathsExceedingWindowsMaxPath) {
+  auto make_deep = [](const char* tag) {
+    string dir = string("lp_") + tag + "_" LINE_AS_STRING();
+    for (int i = 0; i < 36; ++i) {
+      dir += "/seg" + std::to_string(100 + i);
+    }
+    return dir;
+  };
+
+  // 1. Manifest-based Runfiles::Create next to >300-char argv0 + repo mapping.
+  unique_ptr<MockFile> rm(
+      MockFile::Create(make_deep("rm") + "/bin.repo_mapping", {",my_ws,_main"}));
+  ASSERT_NE(rm, nullptr);
+  unique_ptr<MockFile> mf(MockFile::Create(
+      make_deep("mf") + "/bin.exe.runfiles_manifest",
+      {"_repo_mapping " + rm->Path(), "_main/pkg/data.txt D:/target/data.txt"}));
+  ASSERT_NE(mf, nullptr);
+  ASSERT_GT(mf->Path().size(), 300u);
+
+  string argv0 = mf->Path().substr(
+      0, mf->Path().size() - string(".runfiles_manifest").size());
+  string error;
+  unique_ptr<Runfiles> r1(Runfiles::Create(argv0, "", "", "", &error));
+  ASSERT_NE(r1, nullptr) << error;
+  EXPECT_EQ(r1->Rlocation("my_ws/pkg/data.txt"), "D:/target/data.txt");
+
+  // 2. Directory-based Runfiles::Create from >300-char <argv0>.runfiles tree.
+  string dir_rel = make_deep("dir") + "/dir_bin.exe.runfiles";
+  unique_ptr<MockFile> dir_rm(
+      MockFile::Create(dir_rel + "/_repo_mapping", {",my_ws,_main"}));
+  ASSERT_NE(dir_rm, nullptr);
+  unique_ptr<MockFile> dir_data(
+      MockFile::Create(dir_rel + "/_main/pkg/data.txt", {"payload"}));
+  ASSERT_NE(dir_data, nullptr);
+  string rf_dir = dir_rm->DirName();
+  ASSERT_GT(rf_dir.size(), 300u);
+  string dir_argv0 =
+      rf_dir.substr(0, rf_dir.size() - string(".runfiles").size());
+
+  unique_ptr<Runfiles> r2(Runfiles::Create(dir_argv0, "", "", "", &error));
+  ASSERT_NE(r2, nullptr) << error;
+  EXPECT_EQ(r2->Rlocation("my_ws/pkg/data.txt"),
+            rf_dir + "/_main/pkg/data.txt");
+
+  // 3. Explicit manifest + runfiles_dir >300 chars (including EnvVars check).
+  unique_ptr<MockFile> test_mf(MockFile::Create(
+      make_deep("tmf") + "/test.exe.runfiles/MANIFEST",
+      {"_repo_mapping " + dir_rm->Path(), "_main/pkg/t.txt D:/target/t.txt"}));
+  ASSERT_NE(test_mf, nullptr);
+
+  unique_ptr<Runfiles> r3(
+      Runfiles::Create("", test_mf->Path(), test_mf->DirName(), "", &error));
+  ASSERT_NE(r3, nullptr) << error;
+  EXPECT_EQ(r3->Rlocation("my_ws/pkg/t.txt"), "D:/target/t.txt");
+  AssertEnvvars(*r3, test_mf->Path(), test_mf->DirName());
+
+#ifdef _WIN32
+  // 4. CreateForTest with >300-char envvars and \\?\-prefixed runfiles_dir.
+  struct ScopedEnv {
+    string key;
+    bool had_old = false;
+    string old_val;
+    ScopedEnv(const char* k, const string& v) : key(k) {
+      DWORD sz = ::GetEnvironmentVariableA(k, nullptr, 0);
+      if (sz > 0) {
+        had_old = true;
+        unique_ptr<char[]> buf(new char[sz]);
+        ::GetEnvironmentVariableA(k, buf.get(), sz);
+        old_val = buf.get();
+      }
+      ::SetEnvironmentVariableA(k, v.c_str());
+    }
+    ~ScopedEnv() {
+      ::SetEnvironmentVariableA(key.c_str(),
+                                had_old ? old_val.c_str() : nullptr);
+    }
+  };
+  ScopedEnv env_srcdir("TEST_SRCDIR", test_mf->DirName());
+  ScopedEnv env_mf("RUNFILES_MANIFEST_FILE", test_mf->Path());
+  unique_ptr<Runfiles> r4(Runfiles::CreateForTest("", &error));
+  ASSERT_NE(r4, nullptr) << error;
+  EXPECT_EQ(r4->Rlocation("my_ws/pkg/t.txt"), "D:/target/t.txt");
+
+  string win_rf_dir = rf_dir;
+  for (size_t i = 0; i < win_rf_dir.size(); ++i) {
+    if (win_rf_dir[i] == '/') {
+      win_rf_dir[i] = '\\';
+    }
+  }
+  unique_ptr<Runfiles> r5(
+      Runfiles::Create("", "", "\\\\?\\" + win_rf_dir, "", &error));
+  ASSERT_NE(r5, nullptr) << error;
+  string resolved = r5->Rlocation("my_ws/pkg/data.txt");
+  EXPECT_EQ(resolved, "\\\\?\\" + win_rf_dir + "\\_main\\pkg\\data.txt");
+
+  // Verify the `\\?\`-prefixed path returned by Rlocation resolves directly in
+  // Win32 without `GetFullPathNameW` normalization (which rejects `/`).
+  int wlen = ::MultiByteToWideChar(CP_ACP, 0, resolved.data(),
+                                   static_cast<int>(resolved.size()), nullptr,
+                                   0);
+  ASSERT_GT(wlen, 0);
+  std::wstring wresolved(static_cast<size_t>(wlen), L'\0');
+  ::MultiByteToWideChar(CP_ACP, 0, resolved.data(),
+                        static_cast<int>(resolved.size()), &wresolved[0], wlen);
+  EXPECT_NE(::GetFileAttributesW(wresolved.c_str()), INVALID_FILE_ATTRIBUTES);
+
+  unique_ptr<MockFile> unc_mf(MockFile::Create(
+      make_deep("uncmf") + "/unc.exe.runfiles/MANIFEST",
+      {"_repo_mapping " + dir_rm->Path(),
+       "_main/pkg \\\\?\\" + win_rf_dir + "\\_main\\pkg"}));
+  ASSERT_NE(unc_mf, nullptr);
+  unique_ptr<Runfiles> r6(
+      Runfiles::Create("", unc_mf->Path(), "", "", &error));
+  ASSERT_NE(r6, nullptr) << error;
+  EXPECT_EQ(r6->Rlocation("my_ws/pkg/data.txt"),
+            "\\\\?\\" + win_rf_dir + "\\_main\\pkg\\data.txt");
+#endif
 }
 
 }  // namespace

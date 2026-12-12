@@ -256,6 +256,12 @@ bool TestOnly_PathsFrom(
 // false for these.
 bool TestOnly_IsAbsolute(const std::string& path);
 
+#ifdef _WIN32
+// For testing only.
+// Converts `path` into a normalized `\\?\` (or `\\?\UNC\`) wide path.
+std::wstring TestOnly_AsExtendedWindowsPath(const std::string& path);
+#endif  // _WIN32
+
 }  // namespace testing
 }  // namespace runfiles
 }  // namespace cc
