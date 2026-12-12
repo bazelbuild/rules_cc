@@ -116,7 +116,7 @@ def _get_linkstatic_default_for_test():
         "//conditions:default": False,
     })
 
-def _get_cc_link_memlimit(_compilation_mode, exec_info):
+def _get_cc_link_memlimit(_compilation_mode, exec_info, _exec_properties):
     return exec_info
 
 def _get_nocopts_attr():

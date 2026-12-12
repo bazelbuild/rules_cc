@@ -402,6 +402,7 @@ def _create_action(
     execution_info = semantics.get_cc_link_memlimit(
         cc_toolchain._cpp_configuration.compilation_mode(),
         execution_info,
+        getattr(_cc_internal.actions2ctx_cheat(actions).attr, "exec_properties", {}),
     )
     actions.run(
         mnemonic = mnemonic,
