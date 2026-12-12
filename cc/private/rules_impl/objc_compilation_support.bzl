@@ -456,8 +456,7 @@ def _get_pch_file(common_variables):
 
 def _get_purpose(common_variables):
     suffix = common_variables.intermediate_artifacts.archive_file_name_suffix
-    config = common_variables.ctx.bin_dir.path.split("/")[1]
-    return "Objc_build_arch_" + config + "_with_suffix_" + suffix
+    return "Objc_build_arch_with_suffix_" + suffix
 
 compilation_support = struct(
     register_compile_and_archive_actions = _register_compile_and_archive_actions,
