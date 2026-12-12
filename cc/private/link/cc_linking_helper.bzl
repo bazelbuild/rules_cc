@@ -433,8 +433,13 @@ def _maybe_do_lto_indexing(*, link_type, linking_mode, compilation_outputs, libr
     has_lto_bitcode_inputs = lto_compilation_context.lto_bitcode_inputs
 
     # TODO(b/338618120): deduplicate prefer_static_lib, prefer_pic_libs computed in finalize_link_action as well
-    prefer_static_libs = linking_mode == LINKING_MODE.STATIC or \
-                         not feature_configuration.is_enabled(feature_names.SUPPORTS_DYNAMIC_LINKER)
+    # Fall back to supports_dynamic_linker for toolchains that haven't adopted
+    # the more specific supports_dynamic_library_deps capability.
+    supports_dynamic_deps = (
+        feature_configuration.is_enabled(feature_names.SUPPORTS_DYNAMIC_LIBRARY_DEPS) or
+        feature_configuration.is_enabled(feature_names.SUPPORTS_DYNAMIC_LINKER)
+    )
+    prefer_static_libs = linking_mode == LINKING_MODE.STATIC or not supports_dynamic_deps
     prefer_pic_libs = is_dynamic_library(link_type)
 
     static_libraries_to_link = []
