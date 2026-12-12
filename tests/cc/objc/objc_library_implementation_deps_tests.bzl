@@ -18,11 +18,17 @@ load("@bazel_features//:features.bzl", "bazel_features")
 load("@rules_testing//lib:analysis_test.bzl", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
 load("//cc:action_names.bzl", "ACTION_NAMES")
-load("//cc:objc_library.bzl", "objc_library")
+load("//cc:objc_library.bzl", _actual_objc_library = "objc_library")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/common:objc_info.bzl", "ObjcInfo")
 load("//tests/cc/testutil:cc_analysis_test.bzl", "cc_analysis_test")
 load("//tests/cc/testutil/toolchains:features.bzl", "FEATURE_NAMES")
+
+def objc_library(**kwargs):
+    # These tests use cc_analysis_test with a mock objc_compile toolchain on the
+    # default host platform rather than an Apple platform.
+    kwargs.setdefault("target_compatible_with", [])
+    _actual_objc_library(**kwargs)
 
 _OBJC_ACTION_CONFIGS = [
     ACTION_NAMES.objc_compile,

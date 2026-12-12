@@ -394,6 +394,7 @@ bzl_library(
         # "//cc/google:objc_library_no_transition_bzl",  # copybara-comment-this-out-please
         # "//cc/google:objc_library_transition_allowlist_bzl",  # copybara-comment-this-out-please
         # "//cc/private/rules_impl:objc_library",  # copybara-comment-this-out-please
+        # "//cc/private/rules_impl:objc_semantics",  # copybara-comment-this-out-please
         "@cc_compatibility_proxy//:proxy_bzl",  # copybara-uncomment-this-please
     ],
 )
