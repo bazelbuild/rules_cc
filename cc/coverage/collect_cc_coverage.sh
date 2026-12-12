@@ -45,7 +45,7 @@ fi
 
 # Checks if clang llvm coverage should be used instead of lcov.
 function uses_llvm() {
-  if stat "${COVERAGE_DIR}"/*.profraw >/dev/null 2>&1; then
+  if stat -- "${COVERAGE_DIR}"/*.profraw >/dev/null 2>&1; then
     return 0
   fi
   return 1
@@ -65,7 +65,7 @@ function init_gcov() {
   # path. To make it work on different working directories it's required to
   # convert the path to an absolute one.
   COVERAGE_GCOV_PATH_ABS="$(cd "${COVERAGE_GCOV_PATH%/*}" && pwd)/${COVERAGE_GCOV_PATH##*/}"
-  ln -s "${COVERAGE_GCOV_PATH_ABS}" "${GCOV}"
+  ln -s -- "${COVERAGE_GCOV_PATH_ABS}" "${GCOV}"
 }
 
 # Computes code coverage data using the clang generated metadata found under
@@ -74,7 +74,7 @@ function init_gcov() {
 function llvm_coverage_lcov() {
   local output_file="${1}"; shift
   "${LLVM_PROFDATA}" merge -output "${output_file}.data" \
-      "${COVERAGE_DIR}"/*.profraw
+      -- "${COVERAGE_DIR}"/*.profraw
 
   local object_params=()
   while read -r line; do
@@ -93,7 +93,7 @@ function llvm_coverage_lcov() {
 function llvm_coverage_profdata() {
   local output_file="${1}"; shift
   "${LLVM_PROFDATA}" merge -output "${output_file}" \
-      "${COVERAGE_DIR}"/*.profraw
+      -- "${COVERAGE_DIR}"/*.profraw
 }
 
 # Generates a code coverage report in gcov intermediate text format by invoking
@@ -116,8 +116,8 @@ function gcov_coverage() {
   # because gcov expects them to be in the same directory.
   while read -r line; do
     if [[ ${line: -4} == "gcno" ]]; then
-      gcno_path=${line}
-      local gcda="${COVERAGE_DIR}/$(dirname ${gcno_path})/$(basename ${gcno_path} .gcno).gcda"
+      gcno_path="${line}"
+      local gcda="${COVERAGE_DIR}/$(dirname -- "${gcno_path}")/$(basename -- "${gcno_path}" .gcno).gcda"
       # If the gcda file was not found we skip generating coverage from the gcno
       # file.
       if [[ -f "$gcda" ]]; then
@@ -125,8 +125,8 @@ function gcov_coverage() {
           # We overcome this by copying the gcno to $COVERAGE_DIR where the gcda
           # files are expected to be.
           if [ ! -f "${COVERAGE_DIR}/${gcno_path}" ]; then
-              mkdir -p "${COVERAGE_DIR}/$(dirname ${gcno_path})"
-              cp "$ROOT/${gcno_path}" "${COVERAGE_DIR}/${gcno_path}"
+              mkdir -p -- "${COVERAGE_DIR}/$(dirname -- "${gcno_path}")"
+              cp -- "$ROOT/${gcno_path}" "${COVERAGE_DIR}/${gcno_path}"
           fi
 
           # Extract gcov's version: the output of `gcov --version` contains the
@@ -158,18 +158,20 @@ function gcov_coverage() {
           # Don't generate branch coverage (-b) when using gcov 7 or earlier
           # because of a gcov issue that segfaults when both -i and -b are used
           # (see https://gcc.gnu.org/bugzilla/show_bug.cgi?id=84879).
+          set -f  # prevent globbing when expanding COVERAGE_GCOV_OPTIONS
           if [[ $gcov_major_version -le 7 ]]; then
-              "${GCOV}" -i ${COVERAGE_GCOV_OPTIONS:-} -o "$(dirname ${gcda})" "${gcda}"
+              "${GCOV}" -i ${COVERAGE_GCOV_OPTIONS:-} -o "$(dirname -- "${gcda}")" -- "${gcda}"
           else
-              "${GCOV}" -i -b ${COVERAGE_GCOV_OPTIONS:-} -o "$(dirname ${gcda})" "${gcda}"
+              "${GCOV}" -i -b ${COVERAGE_GCOV_OPTIONS:-} -o "$(dirname -- "${gcda}")" -- "${gcda}"
           fi
+          set +f
 
           # Check the type of output: gcov 9 or later outputs compressed JSON
           # files, but earlier versions of gcov, and all versions of llvm-cov,
           # do not. These output textual information.
-          if stat --printf='' *.gcov.json.gz > /dev/null 2>&1; then
+          if stat --printf='' -- *.gcov.json.gz > /dev/null 2>&1; then
               # Concatenating JSON documents does not yield a valid document, so they are moved individually
-              mv -- *.gcov.json.gz "$(dirname "$output_file")/$(dirname ${gcno_path})"
+              mv -- *.gcov.json.gz "$(dirname "$output_file")/$(dirname "${gcno_path}")"
           else
               # Append all .gcov files in the current directory to the output file.
               cat -- *.gcov >> "$output_file"
@@ -180,7 +182,7 @@ function gcov_coverage() {
     fi
   done < "${COVERAGE_MANIFEST}"
 
-  rm -f "${GCOV}"
+  rm -f -- "${GCOV}"
 }
 
 function main() {
