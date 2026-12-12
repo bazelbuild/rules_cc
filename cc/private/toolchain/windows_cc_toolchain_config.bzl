@@ -1388,9 +1388,10 @@ def _impl(ctx):
                     ],
                     env_entries = [
                         env_entry(key = "PATH", value = ctx.attr.msvc_env_path),
+                    ] + ([
                         env_entry(key = "TMP", value = ctx.attr.msvc_env_tmp),
                         env_entry(key = "TEMP", value = ctx.attr.msvc_env_tmp),
-                    ],
+                    ] if ctx.attr.msvc_env_tmp else []),
                 ),
             ],
             implies = ["msvc_compile_env", "msvc_link_env"],
