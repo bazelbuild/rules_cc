@@ -102,4 +102,152 @@ EOF
     || fail "Build of dynamic library with comma in name failed"
 }
 
+# Sets up the execution platforms //cpp_link:exec_a and //cpp_link:exec_b with
+# a separate C++ toolchain for each.
+function setup_cpp_link_exec_group_toolchains() {
+  mkdir -p cpp_link
+  cat > cpp_link/toolchain_config.bzl <<'EOF'
+load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "feature", "tool_path")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+
+def _fake_cc_toolchain_config_impl(ctx):
+    return cc_common.create_cc_toolchain_config_info(
+        ctx = ctx,
+        toolchain_identifier = ctx.label.name,
+        compiler = "clang",
+        features = [feature(name = "per_object_debug_info", enabled = True)],
+        tool_paths = [
+            tool_path(name = name, path = "/%s/%s" % (ctx.label.name, name))
+            for name in ["ar", "cpp", "dwp", "gcc", "ld", "nm", "objcopy", "objdump", "strip"]
+        ],
+    )
+
+fake_cc_toolchain_config = rule(implementation = _fake_cc_toolchain_config_impl)
+EOF
+  cat > cpp_link/BUILD <<'EOF'
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
+load(":toolchain_config.bzl", "fake_cc_toolchain_config")
+
+constraint_setting(name = "exec_setting")
+
+constraint_value(
+    name = "a",
+    constraint_setting = ":exec_setting",
+)
+
+constraint_value(
+    name = "b",
+    constraint_setting = ":exec_setting",
+)
+
+platform(
+    name = "exec_a",
+    constraint_values = [":a"],
+)
+
+platform(
+    name = "exec_b",
+    constraint_values = [":b"],
+)
+
+filegroup(name = "empty")
+
+fake_cc_toolchain_config(name = "config_a")
+
+fake_cc_toolchain_config(name = "config_b")
+
+cc_toolchain(
+    name = "cc_toolchain_a",
+    all_files = ":empty",
+    compiler_files = ":empty",
+    dwp_files = ":empty",
+    linker_files = ":empty",
+    objcopy_files = ":empty",
+    strip_files = ":empty",
+    toolchain_config = ":config_a",
+)
+
+cc_toolchain(
+    name = "cc_toolchain_b",
+    all_files = ":empty",
+    compiler_files = ":empty",
+    dwp_files = ":empty",
+    linker_files = ":empty",
+    objcopy_files = ":empty",
+    strip_files = ":empty",
+    toolchain_config = ":config_b",
+)
+
+toolchain(
+    name = "toolchain_a",
+    exec_compatible_with = [":a"],
+    toolchain = ":cc_toolchain_a",
+    toolchain_type = "@rules_cc//cc:toolchain_type",
+)
+
+toolchain(
+    name = "toolchain_b",
+    exec_compatible_with = [":b"],
+    toolchain = ":cc_toolchain_b",
+    toolchain_type = "@rules_cc//cc:toolchain_type",
+)
+
+toolchain(
+    name = "toolchain_a_everywhere",
+    toolchain = ":cc_toolchain_a",
+    toolchain_type = "@rules_cc//cc:toolchain_type",
+)
+
+cc_binary(
+    name = "compile_on_b",
+    srcs = ["main.cc"],
+    exec_compatible_with = [":b"],
+)
+
+cc_binary(
+    name = "link_on_b",
+    srcs = ["main.cc"],
+    exec_group_compatible_with = {"cpp_link": [":b"]},
+)
+EOF
+  echo "int main() { return 0; }" > cpp_link/main.cc
+}
+
+function expect_execution_platform() {
+  local -r mnemonic="$1" target="$2" platform="$3"
+  shift 3
+  bazel aquery "$@" "mnemonic('^$mnemonic\$', $target)" >& "$TEST_log" \
+    || fail "aquery for $mnemonic failed"
+  expect_log_once "Mnemonic: $mnemonic"
+  expect_log "Execution platform: $platform"
+}
+
+function test_cpp_link_exec_group_with_other_cc_toolchain() {
+  setup_cpp_link_exec_group_toolchains
+  local -r flags=(
+    --extra_execution_platforms=//cpp_link:exec_a,//cpp_link:exec_b
+    --extra_toolchains=//cpp_link:toolchain_a,//cpp_link:toolchain_b
+    --fission=yes
+  )
+
+  # exec_compatible_with only applies to the exec group of the C++ toolchain
+  # type, so cpp_link and cpp_dwp resolve toolchain_a on exec_a. Their actions
+  # use the tools of toolchain_b though, which only runs on exec_b.
+  expect_execution_platform CppCompile //cpp_link:compile_on_b //cpp_link:exec_b "${flags[@]}"
+  expect_execution_platform CppLink //cpp_link:compile_on_b //cpp_link:exec_b "${flags[@]}"
+  expect_execution_platform CcGenerateDwp //cpp_link:compile_on_b //cpp_link:exec_b "${flags[@]}"
+}
+
+function test_cpp_link_exec_group_with_same_cc_toolchain() {
+  setup_cpp_link_exec_group_toolchains
+  local -r flags=(
+    --extra_execution_platforms=//cpp_link:exec_a,//cpp_link:exec_b
+    --extra_toolchains=//cpp_link:toolchain_a_everywhere
+  )
+
+  expect_execution_platform CppCompile //cpp_link:link_on_b //cpp_link:exec_a "${flags[@]}"
+  expect_execution_platform CppLink //cpp_link:link_on_b //cpp_link:exec_b "${flags[@]}"
+}
+
 run_suite "Integration tests for C++ linking"

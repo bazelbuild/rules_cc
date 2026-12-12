@@ -133,6 +133,7 @@ bzl_library(
     deps = [
         ":cc_common",
         ":cc_helper",
+        ":cc_helper_internal",
         "//cc:action_names",
         "//cc:find_cc_toolchain",
         "//cc/private:visibility",

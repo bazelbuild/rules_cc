@@ -168,6 +168,7 @@ bzl_library(
         ":create_libraries_to_link_values",
         ":link_build_variables",
         ":target_types",
+        "//cc/common:cc_helper_internal",
         "//cc/common:feature_names",
         "//cc/common:semantics",
         "//cc/private:cc_internal",
