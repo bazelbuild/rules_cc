@@ -14,7 +14,7 @@
 """Implementation of cc_tool"""
 
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
-load("//cc/toolchains/impl:collect.bzl", "collect_data", "collect_provider")
+load("//cc/toolchains/impl:collect.bzl", "collect_data", "collect_files", "collect_provider")
 load("//cc/toolchains/impl:label_utils.bzl", "deduplicate_label_list")
 load("//cc/toolchains/impl:nested_args.bzl", "format_dict_values")
 load(
@@ -46,10 +46,14 @@ def _cc_tool_impl(ctx):
         execution_requirements.extend(info.requirements)
 
     runfiles = collect_data(ctx, ctx.attr.data + [ctx.attr.src])
+    mandatory_files = runfiles.files
+    if ctx.attr.scanned_hdrs:
+        runfiles = runfiles.merge(ctx.runfiles(transitive_files = collect_files(ctx.attr.scanned_hdrs)))
     tool = ToolInfo(
         label = ctx.label,
         exe = exe,
         runfiles = runfiles,
+        mandatory_files = mandatory_files,
         execution_requirements = tuple(ctx.attr.tags + execution_requirements),
         env = env,
         allowlist_include_directories = depset(
@@ -95,6 +99,7 @@ Frequently, clang and gcc require additional files to execute as they often shel
 other binaries (e.g. `cc1`).
 """,
         ),
+        "scanned_hdrs": attr.label_list(allow_files = True, doc = "Headers eligible for include scanning."),
         "allowlist_include_directories": attr.label_list(
             providers = [DirectoryInfo],
             doc = """Include paths implied by using this tool.
@@ -190,6 +195,7 @@ def cc_tool(
         name,
         src = None,
         data = None,
+        scanned_hdrs = None,
         allowlist_include_directories = None,
         env = None,
         execution_requirements = None,
@@ -226,6 +232,9 @@ def cc_tool(
         src: (Label) The underlying binary that this tool represents.
             Usually just a single prebuilt (e.g. @toolchain//:bin/clang), but may be any
             executable label.
+        scanned_hdrs: (List[Label]) Toolchain headers that Bazel may prune during include scanning.
+            Use allowlist_include_directories for implicit system include paths.
+            Headers also listed in data remain mandatory.
         data: (List[Label]) Additional files that are required for this tool to run.
             Frequently, clang and gcc require additional files to execute as they often shell out to
             other binaries (e.g. `cc1`).
@@ -268,6 +277,7 @@ def cc_tool(
         name = name,
         src = src,
         data = data,
+        scanned_hdrs = scanned_hdrs,
         allowlist_include_directories = allowlist_include_directories,
         env = env,
         execution_requirements = execution_requirements,
