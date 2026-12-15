@@ -33,7 +33,7 @@ def analysis_test(*, name, **kwargs):
     _analysis_test(
         name = name,
         provider_subject_factories = FACTORIES,
-        **kwargs
+        **kwargs,
     )
 
 def expect_failure_test(*, name, target, failure_message):

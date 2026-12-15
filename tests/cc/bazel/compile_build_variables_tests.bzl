@@ -40,7 +40,7 @@ def _test_external_include_paths_variable(name, **kwargs):
         impl = _test_external_include_paths_variable_impl,
         target = name + "/bin",
         test_features = ["external_include_paths"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_external_include_paths_variable_impl(env, target):
@@ -77,5 +77,5 @@ def compile_build_variables_tests(name, **kwargs):
         tests = [
             _test_external_include_paths_variable,
         ],
-        **kwargs
+        **kwargs,
     )

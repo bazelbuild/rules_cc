@@ -43,7 +43,7 @@ def _test_cpp_modules_cc_library_with_parse_headers(name, **kwargs):
         config_settings = {
             "//command_line_option:experimental_cpp_modules": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_cpp_modules_with_parse_headers_impl(env, target):
@@ -63,7 +63,7 @@ def _test_cpp_modules_cc_library_configuration_with_features(name, **kwargs):
         config_settings = {
             "//command_line_option:experimental_cpp_modules": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_cpp_modules_cc_binary_configuration_with_features(name, **kwargs):
@@ -80,7 +80,7 @@ def _test_cpp_modules_cc_binary_configuration_with_features(name, **kwargs):
         config_settings = {
             "//command_line_option:experimental_cpp_modules": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_cpp_modules_cc_test_configuration_with_features(name, **kwargs):
@@ -97,7 +97,7 @@ def _test_cpp_modules_cc_test_configuration_with_features(name, **kwargs):
         config_settings = {
             "//command_line_option:experimental_cpp_modules": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_cpp_modules_with_features_impl(env, target):
@@ -142,7 +142,7 @@ def _test_same_module_interfaces_file_in_cc_library_twice(name, **kwargs):
         config_settings = {
             "//command_line_option:experimental_cpp_modules": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_same_module_interfaces_file_in_cc_binary_twice(name, **kwargs):
@@ -160,7 +160,7 @@ def _test_same_module_interfaces_file_in_cc_binary_twice(name, **kwargs):
         config_settings = {
             "//command_line_option:experimental_cpp_modules": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_same_module_interfaces_file_in_cc_test_twice(name, **kwargs):
@@ -178,7 +178,7 @@ def _test_same_module_interfaces_file_in_cc_test_twice(name, **kwargs):
         config_settings = {
             "//command_line_option:experimental_cpp_modules": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_same_module_interfaces_twice_impl(env, target):
@@ -206,5 +206,5 @@ def cpp_modules_tests(name, **kwargs):
     test_suite(
         name = name,
         tests = tests,
-        **kwargs
+        **kwargs,
     )

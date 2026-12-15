@@ -58,5 +58,5 @@ def rules_cc_integration_test(
         ] + data,
         env = test_env,
         timeout = timeout,
-        **kwargs
+        **kwargs,
     )

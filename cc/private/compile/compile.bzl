@@ -1737,7 +1737,7 @@ def _create_compile_source_action(
         needs_include_validation = _starlark_cc_semantics.needs_include_validation(language),
         toolchain_type = _starlark_cc_semantics.toolchain,
         progress_message_prefix = progress_message_prefix,
-        **module_args
+        **module_args,
     )
 
     outputs["temps"].extend(temp_action_outputs)
@@ -2377,5 +2377,5 @@ def _create_compile_action(
         module_files = module_files,
         modmap_file = modmap_file,
         modmap_input_file = modmap_input_file,
-        **kwargs
+        **kwargs,
     )

@@ -241,7 +241,7 @@ def create_cc_link_actions(
                        feature_configuration.is_enabled(feature_names.DISABLE_WHOLE_ARCHIVE_FOR_STATIC_LIB),
                    alwayslink = alwayslink,
                    _contains_objects = True,
-               ))
+               )),
         )
 
     return struct(
@@ -337,7 +337,7 @@ def _create_dynamic_link_actions(
             libraries_to_link = libraries_to_link,
             output = linker_output,
             test_only_target = test_only_target,
-            **link_action_kwargs
+            **link_action_kwargs,
         )
 
     impl_library_link_artifact = None
@@ -374,7 +374,7 @@ def _create_dynamic_link_actions(
         all_lto_artifacts = all_lto_artifacts,
         thinlto_param_file = thinlto_param_file,
         allow_lto_indexing = allow_lto_indexing,
-        **link_action_kwargs
+        **link_action_kwargs,
     )
 
     library_to_link = _construct_dynamic_library_to_link(
@@ -469,7 +469,7 @@ def _maybe_do_lto_indexing(*, link_type, linking_mode, compilation_outputs, libr
                 prefer_pic_libs = prefer_pic_libs,
                 feature_configuration = feature_configuration,
                 lto_compilation_context = lto_compilation_context,
-                **link_action_kwargs
+                **link_action_kwargs,
             )
         if thinlto_merged_object_file:
             additional_object_files = [thinlto_merged_object_file]
@@ -647,7 +647,7 @@ def _create_action_for_static_library(
         all_lto_artifacts = [],
         thinlto_param_file = None,
         allow_lto_indexing = False,
-        **link_action_kwargs
+        **link_action_kwargs,
     )
 
     if not use_pic:

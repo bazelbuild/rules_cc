@@ -25,7 +25,7 @@ def _test_data_in_runfiles(name, **kwargs):
         name = name,
         impl = _test_data_in_runfiles_impl,
         target = name + "/import_with_data",
-        **kwargs
+        **kwargs,
     )
 
 def _test_data_in_runfiles_impl(env, target):
@@ -78,7 +78,7 @@ def _test_wrong_cc_import_definitions_fails(name, **kwargs):
             "nosystem_interface": name + "/nosystem_interface",
         },
         expect_failure = True,
-        **kwargs
+        **kwargs,
     )
 
 def _test_wrong_cc_import_definitions_fails_impl(env, targets):
@@ -113,7 +113,7 @@ def _test_runtime_only_import_on_windows(name, **kwargs):
             "copy_dynamic_libraries_to_binary",
             "targets_windows",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_runtime_only_import_on_windows_impl(env, target):
@@ -142,7 +142,7 @@ def _test_static_library(name, **kwargs):
         name = name,
         impl = _test_static_library_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_static_library_impl(env, target):
@@ -162,7 +162,7 @@ def _test_shared_library(name, **kwargs):
         name = name,
         impl = _test_shared_library_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_shared_library_impl(env, target):
@@ -185,7 +185,7 @@ def _test_versioned_shared_library(name, **kwargs):
         name = name,
         impl = _test_versioned_shared_library_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_versioned_shared_library_impl(env, target):
@@ -208,7 +208,7 @@ def _test_versioned_shared_library_with_dot(name, **kwargs):
         name = name,
         impl = _test_versioned_shared_library_with_dot_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_versioned_shared_library_with_dot_impl(env, target):
@@ -232,7 +232,7 @@ def _test_invalid_shared_library_version_fails(name, **kwargs):
         impl = _test_invalid_shared_library_version_fails_impl,
         target = name + "/foo",
         expect_failure = True,
-        **kwargs
+        **kwargs,
     )
 
 def _test_invalid_shared_library_version_fails_impl(env, target):
@@ -252,7 +252,7 @@ def _test_shared_library_with_no_extension_fails(name, **kwargs):
         impl = _test_shared_library_with_no_extension_fails_impl,
         target = name + "/foo",
         expect_failure = True,
-        **kwargs
+        **kwargs,
     )
 
 def _test_shared_library_with_no_extension_fails_impl(env, target):
@@ -272,7 +272,7 @@ def _test_interface_shared_library(name, **kwargs):
         name = name,
         impl = _test_interface_shared_library_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_interface_shared_library_impl(env, target):
@@ -302,7 +302,7 @@ def _test_static_and_shared_libraries(name, **kwargs):
         name = name,
         impl = _test_static_and_shared_libraries_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_static_and_shared_libraries_impl(env, target):
@@ -329,7 +329,7 @@ def _test_always_link_static_library(name, **kwargs):
         name = name,
         impl = _test_always_link_static_library_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_always_link_static_library_impl(env, target):
@@ -351,7 +351,7 @@ def _test_alwayslink_and_disable_whole_archive_error(name, **kwargs):
         target = name + "/foo",
         with_features = ["disable_whole_archive_for_static_lib_configuration"],
         expect_failure = True,
-        **kwargs
+        **kwargs,
     )
 
 def _test_alwayslink_and_disable_whole_archive_error_impl(env, target):
@@ -373,7 +373,7 @@ def _test_system_provided(name, **kwargs):
         name = name,
         impl = _test_system_provided_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_system_provided_impl(env, target):
@@ -395,7 +395,7 @@ def _test_providing_header_files(name, **kwargs):
         name = name,
         impl = _test_providing_header_files_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_providing_header_files_impl(env, target):
@@ -424,7 +424,7 @@ def _test_shared_library_adds_rpath_entry(name, **kwargs):
         name = name,
         impl = _test_shared_library_adds_rpath_entry_impl,
         target = name + "/bin",
-        **kwargs
+        **kwargs,
     )
 
 def _test_shared_library_adds_rpath_entry_impl(env, target):
@@ -486,7 +486,7 @@ def _test_shared_library_adds_rpath_entry_under_transition(name, **kwargs):
         name = name,
         impl = _test_shared_library_adds_rpath_entry_under_transition_impl,
         target = name + "/bin",
-        **kwargs
+        **kwargs,
     )
 
 def _test_shared_library_adds_rpath_entry_under_transition_impl(env, target):

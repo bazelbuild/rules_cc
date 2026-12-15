@@ -53,7 +53,7 @@ def _test_dwp_env(name, **kwargs):
         test_features = _DWP_TEST_FEATURES,
         with_action_configs = _DWP_ACTION_CONFIGS,
         config_settings = _DWP_CONFIG_SETTINGS,
-        **kwargs
+        **kwargs,
     )
 
 def _test_dwp_env_impl(env, target):
@@ -84,7 +84,7 @@ def _test_intermediate_dwp_env(name, **kwargs):
         test_features = _DWP_TEST_FEATURES,
         with_action_configs = _DWP_ACTION_CONFIGS,
         config_settings = _DWP_CONFIG_SETTINGS,
-        **kwargs
+        **kwargs,
     )
 
 def _test_intermediate_dwp_env_impl(env, target):

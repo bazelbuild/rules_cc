@@ -39,7 +39,7 @@ def _expect_that_nested(env, expr = None, **kwargs):
         expr = expr,
         value = result_fn_wrapper(nested_args_provider)(
             label = Label("//:args"),
-            **kwargs
+            **kwargs,
         ),
         factory = subjects.result(subjects.NestedArgsInfo),
     )

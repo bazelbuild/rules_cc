@@ -45,5 +45,5 @@ def cc_sysroot(*, name, sysroot, actions = _DEFAULT_SYSROOT_ACTIONS, args = [], 
         actions = actions,
         args = ["--sysroot={sysroot}"] + args,
         format = {"sysroot": sysroot},
-        **kwargs
+        **kwargs,
     )

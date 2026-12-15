@@ -42,7 +42,7 @@ def _objc_analysis_test(name, impl, **kwargs):
         impl = impl,
         with_action_configs = _OBJC_ACTION_CONFIGS,
         test_features = [FEATURE_NAMES.user_compile_flags],
-        **kwargs
+        **kwargs,
     )
 
 def _get_objc_compile_argv(env, target):
@@ -100,7 +100,7 @@ def _test_implementation_deps_strict_include_in_compile_action_and_isolated(name
             "dep_module_map_name": attr.string(default = name + "_dep.modulemap"),
             "dep_umbrella_header_name": attr.string(default = name + "_dep_umbrella.h"),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_implementation_deps_strict_include_in_compile_action_and_isolated_impl(env, target):
@@ -137,7 +137,7 @@ def _test_implementation_deps_strict_include_in_objcpp_compile_action(name, **kw
         name = name,
         impl = _test_implementation_deps_strict_include_in_objcpp_compile_action_impl,
         target = name + "_lib",
-        **kwargs
+        **kwargs,
     )
 
 def _test_implementation_deps_strict_include_in_objcpp_compile_action_impl(env, target):
@@ -165,7 +165,7 @@ def _test_deps_before_implementation_deps_strict_include_order(name, **kwargs):
         name = name,
         impl = _test_deps_before_implementation_deps_strict_include_order_impl,
         target = name + "_lib",
-        **kwargs
+        **kwargs,
     )
 
 def _test_deps_before_implementation_deps_strict_include_order_impl(env, target):
@@ -190,7 +190,7 @@ def _test_deps_and_implementation_deps_strict_include_deduplicated(name, **kwarg
         name = name,
         impl = _test_deps_and_implementation_deps_strict_include_deduplicated_impl,
         target = name + "_lib",
-        **kwargs
+        **kwargs,
     )
 
 def _test_deps_and_implementation_deps_strict_include_deduplicated_impl(env, target):
@@ -220,7 +220,7 @@ def _test_implementation_deps_mixed_cc_and_objc_info(name, **kwargs):
         name = name,
         impl = _test_implementation_deps_mixed_cc_and_objc_info_impl,
         target = name + "_lib",
-        **kwargs
+        **kwargs,
     )
 
 def _test_implementation_deps_mixed_cc_and_objc_info_impl(env, target):
@@ -251,7 +251,7 @@ def _test_deps_strict_include_in_compile_action_not_transitive(name, **kwargs):
             "middle": name + "_mid",
             "downstream": name + "_downstream",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_deps_strict_include_in_compile_action_not_transitive_impl(env, target):

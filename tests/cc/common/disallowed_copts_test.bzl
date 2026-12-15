@@ -36,7 +36,7 @@ def _test_disallowed_copt_fails(name, **kwargs):
         impl = _test_fail_impl,
         target = name + "/test",
         expect_failure = True,
-        **kwargs
+        **kwargs,
     )
 
 def _test_disallowed_copt_in_toolchain_allowlist_passes(name, **kwargs):
@@ -52,7 +52,7 @@ def _test_disallowed_copt_in_toolchain_allowlist_passes(name, **kwargs):
         config_settings = {
             "//command_line_option:extra_toolchains": ",".join(MOCK_ALLOWLIST_TOOLCHAINS),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_disallowed_copt_cc_binary_in_toolchain_allowlist_passes(name, **kwargs):
@@ -68,7 +68,7 @@ def _test_disallowed_copt_cc_binary_in_toolchain_allowlist_passes(name, **kwargs
         config_settings = {
             "//command_line_option:extra_toolchains": ",".join(MOCK_ALLOWLIST_TOOLCHAINS),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_disallowed_copt_with_empty_toolchain_allowlist_fails(name, **kwargs):
@@ -85,7 +85,7 @@ def _test_disallowed_copt_with_empty_toolchain_allowlist_fails(name, **kwargs):
         config_settings = {
             "//command_line_option:extra_toolchains": ",".join(MOCK_EMPTY_ALLOWLIST_TOOLCHAINS),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_valid_warning_passes(name, **kwargs):
@@ -98,7 +98,7 @@ def _test_valid_warning_passes(name, **kwargs):
         name = name,
         impl = _test_pass_impl,
         target = name + "/test",
-        **kwargs
+        **kwargs,
     )
 
 def _test_no_copts_target_passes(name, **kwargs):
@@ -110,7 +110,7 @@ def _test_no_copts_target_passes(name, **kwargs):
         name = name,
         impl = _test_pass_impl,
         target = name + "/test",
-        **kwargs
+        **kwargs,
     )
 
 def _test_disallowed_copt_in_toolchain_target_allowlist_passes(name, **kwargs):
@@ -126,7 +126,7 @@ def _test_disallowed_copt_in_toolchain_target_allowlist_passes(name, **kwargs):
         config_settings = {
             "//command_line_option:extra_toolchains": ",".join(MOCK_TARGET_ALLOWLIST_TOOLCHAINS),
         },
-        **kwargs
+        **kwargs,
     )
 
 def disallowed_copts_tests(name):

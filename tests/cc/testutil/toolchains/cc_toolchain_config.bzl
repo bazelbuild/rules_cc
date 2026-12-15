@@ -2139,7 +2139,7 @@ def _impl(ctx):
             make_variables = make_variables,
             builtin_sysroot = builtin_sysroot,
             cc_target_os = cc_target_os,
-            **extra_args
+            **extra_args,
         ),
         DefaultInfo(
             executable = out,

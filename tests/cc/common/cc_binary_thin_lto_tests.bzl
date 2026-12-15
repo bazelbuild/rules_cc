@@ -19,7 +19,7 @@ def cc_binary(name, **kwargs):
         kwargs["malloc"] = "//tests/cc/testutil/toolchains:mock_malloc"
     _actual_cc_binary(
         name = name,
-        **kwargs
+        **kwargs,
     )
 
 # Wrap cc_test to mock out common dependencies.
@@ -28,7 +28,7 @@ def cc_test(name, **kwargs):
         kwargs["malloc"] = "//tests/cc/testutil/toolchains:mock_malloc"
     _actual_cc_test(
         name = name,
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_action_graph(name, **kwargs):
@@ -50,7 +50,7 @@ def _test_thin_lto_action_graph(name, **kwargs):
         impl = _test_thin_lto_action_graph_impl,
         target = name + "/bin",
         test_features = ["thin_lto", "supports_pic", "supports_start_end_lib"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_action_graph_impl(env, target):
@@ -193,7 +193,7 @@ def _test_thin_lto_merged_object_uses_toolchain_extension(name, **kwargs):
         config_settings = {
             str(Label("//tests/cc/testutil/toolchains:object_file_extension")): ".obj",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_merged_object_uses_toolchain_extension_impl(env, target):
@@ -227,7 +227,7 @@ def _test_thin_lto_linkshared(name, **kwargs):
         config_settings = {
             "//command_line_option:linkopt": ["alinkopt"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_linkshared_impl(env, target):
@@ -273,7 +273,7 @@ def _test_thin_lto_no_linkstatic(name, **kwargs):
             "supports_dynamic_linker",
             "supports_interface_shared_libraries",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_no_linkstatic_impl(env, targets):
@@ -430,7 +430,7 @@ def _test_thin_lto_backend_env(name, **kwargs):
         impl = _test_thin_lto_backend_env_impl,
         target = name + "/bin",
         test_features = ["thin_lto", "supports_pic", "supports_start_end_lib", "env_feature", "static_env_feature", "module_maps"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_backend_env_impl(env, target):
@@ -470,7 +470,7 @@ def _test_thin_lto_fission(name, **kwargs):
             "//command_line_option:fission": ["yes"],
             "//command_line_option:copt": ["-g0"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_fission_impl(env, target):
@@ -579,7 +579,7 @@ def _test_thin_lto_no_linkstatic_fission(name, **kwargs):
         config_settings = {
             "//command_line_option:fission": ["yes"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_no_linkstatic_fission_impl(env, targets):
@@ -685,7 +685,7 @@ def _test_thin_lto_linkstatic_cc_test_fission(name, **kwargs):
         config_settings = {
             "//command_line_option:fission": ["yes"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_linkstatic_cc_test_fission_impl(env, targets):
@@ -845,7 +845,7 @@ def _test_linkstatic_cc_test(name, **kwargs):
         config_settings = {
             "//command_line_option:linkopt": ["alinkopt"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkstatic_cc_test_impl(env, targets):
@@ -911,7 +911,7 @@ def _test_test_only_target(name, **kwargs):
         config_settings = {
             "//command_line_option:linkopt": ["alinkopt"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_test_only_target_impl(env, target):
@@ -949,7 +949,7 @@ def _test_use_shared_all_linkstatic(name, **kwargs):
         config_settings = {
             "//command_line_option:linkopt": ["alinkopt"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_use_shared_all_linkstatic_impl(env, target):
@@ -991,7 +991,7 @@ def _test_assembler_source(name, **kwargs):
             "lib": name + "/lib",
         },
         test_features = ["thin_lto", "supports_pic", "supports_start_end_lib"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_assembler_source_impl(env, targets):
@@ -1049,7 +1049,7 @@ def _test_assembler_source_with_shared_nonlto_backends(name, **kwargs):
             "supports_start_end_lib",
             "thin_lto_all_linkstatic_use_shared_nonlto_backends",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_duplicated_static_libraries_in_lto(name, **kwargs):
@@ -1080,7 +1080,7 @@ def _test_duplicated_static_libraries_in_lto(name, **kwargs):
         impl = _test_duplicated_static_libraries_in_lto_impl,
         target = name + "/bin",
         test_features = ["thin_lto", "supports_pic", "supports_start_end_lib"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_duplicated_static_libraries_in_lto_impl(env, target):
@@ -1117,7 +1117,7 @@ def _test_no_source_files(name, **kwargs):
         impl = _test_no_source_files_impl,
         target = name + "/bin",
         test_features = ["thin_lto", "supports_pic", "supports_start_end_lib"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_no_source_files_impl(env, target):
@@ -1138,7 +1138,7 @@ def _test_fdo_instrument(name, **kwargs):
         config_settings = {
             "//command_line_option:fdo_instrument": "profiles",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_fdo_instrument_impl(env, target):
@@ -1186,7 +1186,7 @@ def _test_lto_index_opt(name, **kwargs):
         config_settings = {
             "//command_line_option:ltoindexopt": ["anltoindexopt"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_lto_index_opt_impl(env, target):
@@ -1214,7 +1214,7 @@ def _test_lto_standalone_command_lines(name, **kwargs):
         config_settings = {
             "//command_line_option:ltoindexopt": ["anltoindexopt"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_lto_standalone_command_lines_impl(env, target):
@@ -1242,7 +1242,7 @@ def _test_copt(name, **kwargs):
         config_settings = {
             "//command_line_option:copt": ["acopt"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_copt_impl(env, target):
@@ -1274,7 +1274,7 @@ def _test_per_file_copt(name, **kwargs):
                 ".*\\.cc,-binfile\\.cc@copt2",
             ],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_per_file_copt_impl(env, target):
@@ -1318,7 +1318,7 @@ def _test_lto_backend_opt(name, **kwargs):
             "//command_line_option:ltobackendopt": ["anltobackendopt"],
             "//command_line_option:linkopt": ["alinkopt"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_lto_backend_opt_impl(env, target):
@@ -1353,7 +1353,7 @@ def _test_per_file_lto_backend_opt(name, **kwargs):
                 ".*\\.o,-binfile\\.pic\\.o@ltobackendopt2",
             ],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_per_file_lto_backend_opt_impl(env, target):
@@ -1396,7 +1396,7 @@ def _test_link_opt(name, **kwargs):
         config_settings = {
             "//command_line_option:linkopt": ["alinkopt"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_link_opt_impl(env, target):
@@ -1431,7 +1431,7 @@ def _test_autofdo(name, **kwargs):
             "//command_line_option:fdo_optimize": "/pkg/profile.afdo",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_autofdo_impl(env, target):
@@ -1485,7 +1485,7 @@ def _test_autofdo_no_implicit_thin_lto(name, **kwargs):
             "//command_line_option:fdo_optimize": "/pkg/profile.afdo",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_autofdo_implicit_thin_lto(name, **kwargs):
@@ -1505,7 +1505,7 @@ def _test_autofdo_implicit_thin_lto(name, **kwargs):
             "//command_line_option:fdo_optimize": "/pkg/profile.afdo",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_autofdo_implicit_thin_lto_impl(env, target):
@@ -1535,7 +1535,7 @@ def _test_autofdo_implicit_thin_lto_disabled_option(name, **kwargs):
             "//command_line_option:fdo_optimize": "/pkg/profile.afdo",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_autofdo_implicit_thin_lto_disabled_rule(name, **kwargs):
@@ -1556,7 +1556,7 @@ def _test_autofdo_implicit_thin_lto_disabled_rule(name, **kwargs):
             "//command_line_option:fdo_optimize": "/pkg/profile.afdo",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_autofdo_implicit_thin_lto_disabled_package(name, **kwargs):
@@ -1571,7 +1571,7 @@ def _test_autofdo_implicit_thin_lto_disabled_package(name, **kwargs):
             "//command_line_option:fdo_optimize": "/pkg/profile.afdo",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_fdo_no_implicit_thin_lto(name, **kwargs):
@@ -1591,7 +1591,7 @@ def _test_fdo_no_implicit_thin_lto(name, **kwargs):
             "//command_line_option:fdo_optimize": "/pkg/profile.zip",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_fdo_implicit_thin_lto(name, **kwargs):
@@ -1611,7 +1611,7 @@ def _test_fdo_implicit_thin_lto(name, **kwargs):
             "//command_line_option:fdo_optimize": "/pkg/profile.zip",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_fdo_implicit_thin_lto_impl(env, target):
@@ -1641,7 +1641,7 @@ def _test_fdo_implicit_thin_lto_disabled_option(name, **kwargs):
             "//command_line_option:fdo_optimize": "/pkg/profile.zip",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_fdo_implicit_thin_lto_disabled_rule(name, **kwargs):
@@ -1662,7 +1662,7 @@ def _test_fdo_implicit_thin_lto_disabled_rule(name, **kwargs):
             "//command_line_option:fdo_optimize": "/pkg/profile.zip",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_fdo_implicit_thin_lto_disabled_package(name, **kwargs):
@@ -1677,7 +1677,7 @@ def _test_fdo_implicit_thin_lto_disabled_package(name, **kwargs):
             "//command_line_option:fdo_optimize": "/pkg/profile.zip",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_xbinary_fdo_no_implicit_thin_lto(name, **kwargs):
@@ -1701,7 +1701,7 @@ def _test_xbinary_fdo_no_implicit_thin_lto(name, **kwargs):
             "//command_line_option:xbinary_fdo": Label(":" + name + "/out.xfdo"),
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_xbinary_fdo_implicit_thin_lto(name, **kwargs):
@@ -1725,7 +1725,7 @@ def _test_xbinary_fdo_implicit_thin_lto(name, **kwargs):
             "//command_line_option:xbinary_fdo": Label(":" + name + "/out.xfdo"),
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_xbinary_fdo_implicit_thin_lto_impl(env, target):
@@ -1759,7 +1759,7 @@ def _test_xbinary_fdo_implicit_thin_lto_disabled_option(name, **kwargs):
             "//command_line_option:xbinary_fdo": Label(":" + name + "/out.xfdo"),
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_xbinary_fdo_implicit_thin_lto_disabled_rule(name, **kwargs):
@@ -1784,7 +1784,7 @@ def _test_xbinary_fdo_implicit_thin_lto_disabled_rule(name, **kwargs):
             "//command_line_option:xbinary_fdo": Label(":" + name + "/out.xfdo"),
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_xbinary_fdo_implicit_thin_lto_disabled_package(name, **kwargs):
@@ -1799,7 +1799,7 @@ def _test_xbinary_fdo_implicit_thin_lto_disabled_package(name, **kwargs):
             "//command_line_option:xbinary_fdo": Label("//tests/cc/common/disabled_package_xfdo:out.xfdo"),
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_xbinary_fdo(name, **kwargs):
@@ -1824,7 +1824,7 @@ def _test_xbinary_fdo(name, **kwargs):
             "//command_line_option:xbinary_fdo": Label(":" + name + "/out.xfdo"),
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_xbinary_fdo_impl(env, target):
@@ -1870,7 +1870,7 @@ def _test_xbinary_fdo_no_autofdo_or_fdo_implicit_thin_lto(name, **kwargs):
             "//command_line_option:xbinary_fdo": Label(":" + name + "/out.xfdo"),
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_pic_backend_order(name, **kwargs):
@@ -1883,7 +1883,7 @@ def _test_pic_backend_order(name, **kwargs):
         config_settings = {
             "//command_line_option:copt": ["-fno-PIE"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_pic_backend_order_impl(env, target):
@@ -1906,7 +1906,7 @@ def _test_propeller_optimize_absolute_options(name, **kwargs):
             "//command_line_option:propeller_optimize_absolute_ld_profile": "/tmp/ld_profile.txt",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_propeller_optimize_absolute_options_impl(env, target):
@@ -1945,7 +1945,7 @@ def _test_propeller_cc_compile(name, **kwargs):
             "//command_line_option:propeller_optimize_absolute_ld_profile": "/tmp/ld_profile.txt",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_propeller_cc_compile_impl(env, target):
@@ -1993,7 +1993,7 @@ def _test_propeller_cc_compile_with_propeller_optimize_thin_lto_compile_actions(
             "//command_line_option:propeller_optimize_absolute_ld_profile": "/tmp/ld_profile.txt",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_propeller_cc_compile_with_propeller_optimize_thin_lto_compile_actions_impl(env, target):
@@ -2062,7 +2062,7 @@ def _test_propeller_cc_compile_with_thin_lto_disabled(name, **kwargs):
             "//command_line_option:propeller_optimize_absolute_ld_profile": "/tmp/ld_profile.txt",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_propeller_cc_compile_with_thin_lto_disabled_impl(env, target):
@@ -2118,7 +2118,7 @@ def _test_propeller_host_builds(name, **kwargs):
             "//command_line_option:propeller_optimize_absolute_ld_profile": "/tmp/ld_profile.txt",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_propeller_host_builds_impl(env, target):
@@ -2188,7 +2188,7 @@ def _test_propeller_optimize_option_from_label(name, **kwargs):
             "//command_line_option:propeller_optimize": Label(":" + name + "/test_propeller_optimize"),
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_propeller_optimize_option_from_label_impl(env, target):
@@ -2223,7 +2223,7 @@ def _test_no_use_lto_indexing_bitcode_file(name, **kwargs):
             "supports_start_end_lib",
             "no_use_lto_indexing_bitcode_file",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_no_use_lto_indexing_bitcode_file_impl(env, target):
@@ -2278,7 +2278,7 @@ def _test_fdo_cache_prefetch_llvm_options_to_backend_base(name, extra_config_set
         with_features = ["thin_lto", "autofdo", "supports_start_end_lib", "fdo_prefetch_hints"],
         test_features = ["thin_lto", "supports_start_end_lib", "fdo_prefetch_hints"],
         config_settings = config_settings,
-        **kwargs
+        **kwargs,
     )
 
 def _test_fdo_cache_prefetch_llvm_options_to_backend_impl(env, target):
@@ -2302,7 +2302,7 @@ def _test_fdo_cache_prefetch_and_fdo_llvm_options_to_backend_from_label(name, **
     _test_fdo_cache_prefetch_llvm_options_to_backend_base(
         name,
         [("//command_line_option:fdo_optimize", "/profile.zip")],
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_without_supports_start_end_lib_error(name, **kwargs):
@@ -2314,7 +2314,7 @@ def _test_thin_lto_without_supports_start_end_lib_error(name, **kwargs):
         with_features = ["thin_lto"],
         test_features = ["thin_lto"],
         expect_failure = True,
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_without_supports_start_end_lib_error_impl(env, target):

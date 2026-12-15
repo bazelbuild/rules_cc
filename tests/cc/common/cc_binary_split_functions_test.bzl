@@ -52,7 +52,7 @@ def _test_implicit_split_functions(name, **kwargs):
             "fdo_split_functions",
             "thin_lto",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_implicit_split_functions_impl(env, targets):
@@ -104,7 +104,7 @@ def _test_no_implicit_split_functions(name, **kwargs):
             "-fdo_split_functions",
             "thin_lto",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_no_implicit_split_functions_impl(env, targets):
@@ -155,7 +155,7 @@ def _test_implicit_split_functions_disabled(name, **kwargs):
             "fdo_split_functions",
             "thin_lto",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_implicit_split_functions_disabled_impl(env, targets):
@@ -206,7 +206,7 @@ def _test_propeller_optimize_disables_implicit_split_functions(name, **kwargs):
             "fdo_split_functions",
             "thin_lto",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_propeller_optimize_disables_implicit_split_functions_impl(env, targets):
@@ -266,7 +266,7 @@ def _test_propeller_optimize_with_explicit_split_functions(name, **kwargs):
             "fdo_split_functions",
             "thin_lto",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_propeller_optimize_with_explicit_split_functions_impl(env, target):

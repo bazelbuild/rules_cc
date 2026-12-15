@@ -130,7 +130,7 @@ def create_lto_artifacts_and_lto_indexing_action(
             include_link_static_in_lto_indexing = include_link_static_in_lto_indexing,
             lto_output_root_prefix = lto_output_root_prefix,
             lto_obj_root_prefix = lto_obj_root_prefix,
-            **link_action_args
+            **link_action_args,
         )
     else:
         thinlto_param_file, thinlto_merged_object_file = None, None
@@ -291,7 +291,7 @@ def _lto_indexing_action(
         # lto_mapped libraries are included on the linker command line.
         allow_lto_indexing = False,
         command_line_param_file_name = output.basename + "-lto-index.params" if bazel_features.cc._get_link_args_has_param_file_name else None,
-        **link_action_args
+        **link_action_args,
     )
 
     return thinlto_param_file, thinlto_merged_object_file

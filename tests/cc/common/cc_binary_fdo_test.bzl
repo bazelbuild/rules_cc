@@ -69,7 +69,7 @@ def _test_fdo_profile_action_graph(name, **kwargs):
             ),
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_fdo_profile_action_graph_impl(env, targets):

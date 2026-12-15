@@ -227,7 +227,7 @@ def _create_library_to_link(
     if objects != _UNBOUND:
         kwargs["objects"] = objects
     return create_library_to_link(
-        **kwargs
+        **kwargs,
     )
 
 def _create_linking_context(

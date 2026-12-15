@@ -24,7 +24,7 @@ def _test_fdo_profdata_env(name, **kwargs):
         impl = _test_fdo_profdata_env_impl,
         target = "//tests/cc/testutil/toolchains:cc-compiler-k8-compiler",
         config_settings = _fdo_config_settings(name),
-        **kwargs
+        **kwargs,
     )
 
 def _fdo_config_settings(name):
@@ -84,7 +84,7 @@ def _test_csfdo_profdata_merge_env(name, **kwargs):
         impl = _test_csfdo_profdata_merge_env_impl,
         target = "//tests/cc/testutil/toolchains:cc-compiler-k8-compiler",
         config_settings = config,
-        **kwargs
+        **kwargs,
     )
 
 def _test_csfdo_profdata_merge_env_impl(env, target):

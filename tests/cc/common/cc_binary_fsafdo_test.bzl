@@ -38,7 +38,7 @@ def _cc_binary(name, **kwargs):
         kwargs["malloc"] = "//tests/cc/testutil/toolchains:mock_malloc"
     _actual_cc_binary(
         name = name,
-        **kwargs
+        **kwargs,
     )
 
 def _setup_autofdo_fsafdo_test(name, impl, test_features = [], **kwargs):
@@ -58,7 +58,7 @@ def _setup_autofdo_fsafdo_test(name, impl, test_features = [], **kwargs):
             "//command_line_option:compilation_mode": "opt",
             "//command_line_option:fdo_optimize": "/pkg/profile.afdo",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _get_lto_backend_action(env, target):
@@ -80,7 +80,7 @@ def _test_fsafdo_enabled_with_implicit(name, **kwargs):
         name = name,
         impl = _assert_fsafdo_enabled_impl,
         test_features = [FEATURE_NAMES.implicit_fsafdo],
-        **kwargs
+        **kwargs,
     )
 
 # Tests that fsafdo is enabled with LLVM with --features=-implicit_fsafdo --features=fsafdo.
@@ -89,7 +89,7 @@ def _test_fsafdo_enabled_with_feature_without_implicit(name, **kwargs):
         name = name,
         impl = _assert_fsafdo_enabled_impl,
         test_features = ["-" + FEATURE_NAMES.implicit_fsafdo, FEATURE_NAMES.fsafdo],
-        **kwargs
+        **kwargs,
     )
 
 # Tests that fsafdo is enabled with LLVM with --features=fsafdo.
@@ -98,7 +98,7 @@ def _test_fsafdo_enabled_with_explicit_feature(name, **kwargs):
         name = name,
         impl = _assert_fsafdo_enabled_impl,
         test_features = [FEATURE_NAMES.fsafdo],
-        **kwargs
+        **kwargs,
     )
 
 # Tests that FSAFDO is not enabled in LLVM without --features=implicit_fsafdo.
@@ -107,7 +107,7 @@ def _test_fsafdo_disabled_with_feature_without_implicit(name, **kwargs):
         name = name,
         impl = _assert_fsafdo_disabled_impl,
         test_features = [],
-        **kwargs
+        **kwargs,
     )
 
 # Tests that fsafdo is not enabled in LLVM with --features=implicit_fsafdo and --features=-fsafdo.
@@ -116,7 +116,7 @@ def _test_fsafdo_disabled_with_explicit_feature(name, **kwargs):
         name = name,
         impl = _assert_fsafdo_disabled_impl,
         test_features = [FEATURE_NAMES.implicit_fsafdo, "-" + FEATURE_NAMES.fsafdo],
-        **kwargs
+        **kwargs,
     )
 
 # Tests that fsafdo is not enabled with --features=fsafdo without autofdo.
@@ -136,7 +136,7 @@ def _test_fsafdo_disabled_for_non_autofdo(name, **kwargs):
         config_settings = {
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 # Tests that fsafdo is not enabled with --features=fsafdo for XBinaryFDO.
@@ -166,7 +166,7 @@ def _test_fsafdo_disabled_for_xfdo(name, **kwargs):
             "//command_line_option:compilation_mode": "opt",
             "//command_line_option:xbinary_fdo": Label(":" + name + "/out.xfdo"),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_fsafdo_disabled_for_xfdo_impl(env, target):

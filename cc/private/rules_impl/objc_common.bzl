@@ -162,7 +162,7 @@ def _create_context_and_provider(
             objc_provider_kwargs_built[k] = depset(v)
 
     objc_compilation_context = ObjcCompilationContextInfo(
-        **objc_compilation_context_kwargs
+        **objc_compilation_context_kwargs,
     )
 
     all_linkopts = all_non_sdk_linkopts

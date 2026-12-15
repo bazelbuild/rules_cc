@@ -210,7 +210,7 @@ def cc_toolchain(
             supports_header_parsing = supports_header_parsing,
             supports_param_files = supports_param_files,
             visibility = cc_toolchain_visibility,
-            **kwargs
+            **kwargs,
         )
         return
 
@@ -229,7 +229,7 @@ def cc_toolchain(
         target_libc = target_libc,
         target_system_name = target_system_name,
         visibility = ["//visibility:private"],
-        **kwargs
+        **kwargs,
     )
 
     # Provides ar_files, compiler_files, linker_files, ...
@@ -241,7 +241,7 @@ def cc_toolchain(
             config = config_name,
             actions = actions,
             visibility = ["//visibility:private"],
-            **kwargs
+            **kwargs,
         )
         legacy_file_groups[group] = group_name
 
@@ -258,5 +258,5 @@ def cc_toolchain(
         # This is required for Bazel versions <= 7.x.x. It is ignored in later versions.
         exec_transition_for_inputs = False,
         visibility = cc_toolchain_visibility,
-        **(kwargs | legacy_file_groups)
+        **(kwargs | legacy_file_groups),
     )

@@ -82,7 +82,7 @@ def create_extra_link_time_library(*, build_library_func, **kwargs):
             constant_fields = _cc_internal.freeze([k for k, v in kwargs.items() if type(v) != "depset"]),
             depset_fields = _cc_internal.freeze([k for k, v in kwargs.items() if type(v) == "depset"]),
         ),
-        **kwargs
+        **kwargs,
     )
 
 ExtraLinkTimeLibrariesInfo = provider(
@@ -192,7 +192,7 @@ def build_libraries(extra_libraries, ctx, static_mode, for_dynamic_library):
             ctx,
             static_mode,
             for_dynamic_library,
-            **kwargs
+            **kwargs,
         )
         transitive_linker_inputs.append(ret.linker_input)
         transitive_runtime_libraries.append(ret.runtime_library)

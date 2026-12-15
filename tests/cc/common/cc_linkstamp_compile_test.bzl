@@ -32,7 +32,7 @@ def _test_linkstamp_compile_options_for_executable(name, **kwargs):
             "target": name + "/foo",
             "cc_toolchain": "//tests/cc/testutil/toolchains:current_cc_toolchain",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkstamp_compile_options_for_executable_impl(env, targets):
@@ -75,7 +75,7 @@ def _test_linkstamp_compile_options_for_shared_library(name, **kwargs):
             "target": name + "/foo",
             "cc_toolchain": "//tests/cc/testutil/toolchains:current_cc_toolchain",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkstamp_compile_options_for_shared_library_impl(env, targets):
@@ -118,7 +118,7 @@ def _test_linkstamp_compile_pic(name, **kwargs):
         config_settings = {
             "//command_line_option:force_pic": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkstamp_compile_pic_impl(env, target):
@@ -146,7 +146,7 @@ def _test_linkstamp_compile_fdo(name, **kwargs):
         config_settings = {
             "//command_line_option:fdo_instrument": "foo",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkstamp_compile_fdo_impl(env, target):
@@ -178,7 +178,7 @@ def _test_linkstamp_compile_cc_binary_deps(name, **kwargs):
         name = name,
         impl = _test_linkstamp_compile_cc_binary_deps_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkstamp_compile_cc_binary_deps_impl(env, target):
@@ -211,7 +211,7 @@ def _test_linkstamp_compile_gets_copts_from_options(name, **kwargs):
         config_settings = {
             "//command_line_option:copt": ["-copt_from_config"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkstamp_compile_gets_copts_from_options_impl(env, target):
@@ -244,7 +244,7 @@ def _test_linkstamp_compile_ignores_copts_from_attributes(name, **kwargs):
         name = name,
         impl = _test_linkstamp_compile_ignores_copts_from_attributes_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkstamp_compile_ignores_copts_from_attributes_impl(env, target):
@@ -288,7 +288,7 @@ def _test_linkstamp_compile_uses_memprof(name, **kwargs):
         test_features = [
             "memprof_optimize",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkstamp_compile_uses_memprof_impl(env, target):

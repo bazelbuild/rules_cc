@@ -28,7 +28,7 @@ def _test_objc_data_in_runfiles(name, **kwargs):
         config_settings = {
             "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:macos_arm64")),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_data_in_runfiles_impl(env, target):
@@ -54,7 +54,7 @@ def _test_arc_output_directories(name, **kwargs):
         config_settings = {
             "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:macos_arm64")),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_arc_output_directories_impl(env, target):
@@ -90,7 +90,7 @@ def _test_arc_only_without_non_arc_srcs(name, **kwargs):
             ACTION_NAMES.cpp_link_static_library,
         ],
         test_features = [FEATURE_NAMES.module_maps],
-        **kwargs
+        **kwargs,
     )
 
 def _test_arc_only_without_non_arc_srcs_impl(env, target):
@@ -144,7 +144,7 @@ def _test_header_only_without_non_arc_srcs(name, **kwargs):
         },
         with_action_configs = [ACTION_NAMES.objc_compile],
         test_features = [FEATURE_NAMES.module_maps],
-        **kwargs
+        **kwargs,
     )
 
 def _test_header_only_without_non_arc_srcs_impl(env, target):

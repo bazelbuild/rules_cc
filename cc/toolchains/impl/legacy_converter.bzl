@@ -84,7 +84,7 @@ def convert_args(args, strip_actions = False):
                 legacy_env_entry(
                     key = key,
                     value = value,
-                    **kwargs
+                    **kwargs,
                 )
                 for key, value in args.env.entries.items()
             ],

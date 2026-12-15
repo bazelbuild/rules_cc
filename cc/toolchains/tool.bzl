@@ -275,5 +275,5 @@ def cc_tool(
         format_values = format_values.labels,
         format_value_indexes = format_values.indexes,
         capabilities = capabilities,
-        **kwargs
+        **kwargs,
     )

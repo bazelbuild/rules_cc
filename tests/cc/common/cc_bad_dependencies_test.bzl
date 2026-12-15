@@ -18,7 +18,7 @@ def test_reject_unknown_source_file(name, **kwargs):
         impl = test_reject_unknown_source_file_impl,
         target = name + "/foo",
         expect_failure = True,
-        **kwargs
+        **kwargs,
     )
 
 def test_reject_unknown_source_file_impl(env, target):
@@ -45,7 +45,7 @@ def test_reject_bad_generated_file(name, **kwargs):
         impl = test_reject_bad_generated_file_impl,
         target = name + "/foo",
         expect_failure = True,
-        **kwargs
+        **kwargs,
     )
 
 def test_reject_bad_generated_file_impl(env, target):
@@ -74,7 +74,7 @@ def test_accept_mixed_generated_files(name, **kwargs):
         name = name,
         impl = test_accept_mixed_generated_files_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def test_accept_mixed_generated_files_impl(env, target):

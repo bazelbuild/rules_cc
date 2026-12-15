@@ -803,7 +803,7 @@ def _cc_shared_library_impl(ctx):
         OutputGroupInfo(
             main_shared_library_output = depset(library),
             interface_library = depset(interface_library),
-            **additional_output_groups
+            **additional_output_groups,
         ),
         CcSharedLibraryInfo(
             dynamic_deps = merged_cc_shared_library_infos,
