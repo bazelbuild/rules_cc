@@ -1521,7 +1521,7 @@ def _impl(ctx):
                 ],
                 flag_groups = [
                     flag_group(
-                        flags = [" + cppLinkDynamicLibraryToolPath + "],
+                        flags = [cc],
                         expand_if_available = "generate_interface_library",
                     ),
                 ],
@@ -1901,6 +1901,8 @@ def _impl(ctx):
         set_soname_feature,
         no_dotd_file_feature,
         skip_virtual_includes_feature,
+        feature(name = "supports_interface_shared_libraries"),
+        feature(name = "has_configured_linker_path"),
     ] + layering_check_features(ctx.attr.compiler, ctx.attr.extra_flags_per_feature)
     parse_headers_action_configs, parse_headers_features = parse_headers_support(
         parse_headers_tool_path = ctx.attr.tool_paths.get("parse_headers"),
