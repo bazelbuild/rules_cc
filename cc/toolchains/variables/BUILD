@@ -110,7 +110,7 @@ cc_variable(
 cc_variable(
     name = "gcov_gcno_file",
     actions = ["//cc/toolchains/actions:compile_actions"],
-    type = types.file,
+    type = types.option(types.file),
 )
 
 cc_variable(
