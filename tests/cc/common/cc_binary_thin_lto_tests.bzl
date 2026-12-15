@@ -7,6 +7,9 @@ load("@rules_testing//lib:util.bzl", "TestingAspectInfo", "util")
 load("//cc:cc_binary.bzl", _actual_cc_binary = "cc_binary")
 load("//cc:cc_library.bzl", "cc_library")
 load("//cc:cc_test.bzl", _actual_cc_test = "cc_test")
+load("//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("//cc/common:cc_common.bzl", "cc_common")
+load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/toolchains:fdo_prefetch_hints.bzl", "fdo_prefetch_hints")
 load("//cc/toolchains:fdo_profile.bzl", "fdo_profile")
 load("//cc/toolchains:propeller_optimize.bzl", "propeller_optimize")
@@ -178,6 +181,75 @@ def _test_thin_lto_action_graph_impl(env, target):
             binary_indexing_obj = binary_indexing_obj,
         ),
     )
+
+# Android native links use the dependency's configuration for their outputs.
+# Switching to opt here is just a convenient way to get a different output root.
+_DepConfigInfo = provider("The transitioned dependency's build configuration.", fields = ["config"])
+
+_opt_transition = transition(
+    implementation = lambda _settings, _attr: {"//command_line_option:compilation_mode": "opt"},
+    inputs = [],
+    outputs = ["//command_line_option:compilation_mode"],
+)
+
+def _configured_library_impl(ctx):
+    return [ctx.attr.lib[CcInfo], _DepConfigInfo(config = ctx.configuration)]
+
+_configured_library = rule(
+    implementation = _configured_library_impl,
+    attrs = {"lib": attr.label(providers = [CcInfo])},
+    cfg = _opt_transition,
+)
+
+def _split_link_impl(ctx):
+    dep = ctx.attr.dep
+    config = dep[_DepConfigInfo].config
+    cc_toolchain = find_cc_toolchain(ctx)
+    output = ctx.actions.declare_shareable_artifact(ctx.label.package + "/" + ctx.label.name + ".so", config.bin_dir)
+    cc_common.link(
+        actions = ctx.actions,
+        name = ctx.label.name,
+        cc_toolchain = cc_toolchain,
+        feature_configuration = cc_common.configure_features(
+            ctx = ctx,
+            cc_toolchain = cc_toolchain,
+            requested_features = ctx.features,
+        ),
+        output_type = "dynamic_library",
+        linking_contexts = [dep[CcInfo].linking_context],
+        main_output = output,
+        use_shareable_artifact_factory = True,
+        build_config = config,
+    )
+    return [DefaultInfo(files = depset([output]))]
+
+_split_link = rule(
+    implementation = _split_link_impl,
+    attrs = {"dep": attr.label(providers = [CcInfo, _DepConfigInfo])},
+    fragments = ["cpp"],
+    toolchains = use_cc_toolchain(),
+)
+
+def _test_thin_lto_split_output_root(name, **kwargs):
+    util.helper_target(cc_library, name = name + "/lib", srcs = ["hello.cc"])
+    util.helper_target(_configured_library, name = name + "/opt_lib", lib = name + "/lib")
+    util.helper_target(_split_link, name = name + "/link", dep = name + "/opt_lib")
+    cc_analysis_test(
+        name = name,
+        impl = _test_thin_lto_split_output_root_impl,
+        target = name + "/link",
+        test_features = ["thin_lto", "supports_start_end_lib"],
+        **kwargs
+    )
+
+def _test_thin_lto_split_output_root_impl(env, target):
+    output = target.files.to_list()[0]
+    env.expect.that_str(output.root.path).not_equals(target[TestingAspectInfo].bin_path)
+    index = env.expect.that_target(target).action_named("CppLTOIndexing")
+    index_dir = output.path + ".lto/"
+    [imports] = [f for f in index.actual.outputs.to_list() if f.extension == "imports"]
+    env.expect.that_str(imports.path).starts_with(index_dir)
+    index.argv().contains("prefix_replace=;" + index_dir)
 
 def _test_thin_lto_merged_object_uses_toolchain_extension(name, **kwargs):
     util.helper_target(
@@ -2374,6 +2446,7 @@ def cc_binary_thin_lto_tests(name):
 
     # These tests fail on Bazel 7 and 8, run only for Bazel 9+.
     if bazel_features.cc.cc_common_is_in_rules_cc:
+        tests.append(_test_thin_lto_split_output_root)
         tests.append(_test_thin_lto_merged_object_uses_toolchain_extension)
         tests.append(_test_thin_lto_linkshared)
         tests.append(_test_thin_lto_backend_env)

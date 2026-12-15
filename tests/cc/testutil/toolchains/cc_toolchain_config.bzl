@@ -465,6 +465,9 @@ _thin_lto_feature = feature(
             ],
             flag_groups = [
                 flag_group(
+                    flags = ["prefix_replace=%{thinlto_prefix_replace}"],
+                ),
+                flag_group(
                     flags = ["--i_come_from_standalone_lto_index=%{user_link_flags}"],
                     iterate_over = "user_link_flags",
                     expand_if_available = "user_link_flags",
