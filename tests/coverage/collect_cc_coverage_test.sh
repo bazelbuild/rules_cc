@@ -57,3 +57,53 @@ printf '%s\n' \
   -object "${OBJECT_WITH_SPACE}" \
   -object "${SECOND_OBJECT}" > "${WORK_DIR}/expected.args"
 diff -u "${WORK_DIR}/expected.args" "${WORK_DIR}/llvm-cov.args"
+
+# Check that failures from the coverage tools propagate to the caller.
+coverage_dir="${WORK_DIR}/failure-coverage"
+root="${WORK_DIR}/root"
+manifest="${WORK_DIR}/failure-manifest"
+failing_tool="${WORK_DIR}/failing_tool"
+mkdir -p "$coverage_dir" "$root"
+: > "$manifest"
+
+cat > "$failing_tool" <<'INNER'
+#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then
+  echo "gcov (GCC) 8.0.0"
+  exit 0
+fi
+echo "fake coverage tool failed: $1" >&2
+exit 1
+INNER
+chmod +x "$failing_tool"
+
+assert_collection_fails() {
+  local expected="$1"
+  shift
+  local output
+  if output="$(env COVERAGE_DIR="$coverage_dir" COVERAGE_MANIFEST="$manifest" \
+      "$@" bash "${SCRIPT}" 2>&1)"; then
+    echo "Expected coverage collection to fail after $expected failed" >&2
+    exit 1
+  fi
+  if [[ "$output" != *"fake coverage tool failed: $expected"* ]]; then
+    echo "Expected $expected failure, got: $output" >&2
+    exit 1
+  fi
+}
+
+touch "$coverage_dir/test.profraw"
+assert_collection_fails merge \
+    GENERATE_LLVM_LCOV=1 LLVM_PROFDATA="$failing_tool" LLVM_COV=true
+assert_collection_fails export \
+    GENERATE_LLVM_LCOV=1 LLVM_PROFDATA=true LLVM_COV="$failing_tool"
+
+rm "$coverage_dir/test.profraw"
+echo test.gcno > "$manifest"
+touch "$root/test.gcno" "$coverage_dir/test.gcda"
+assert_collection_fails -i \
+    BAZEL_CC_COVERAGE_TOOL=GCOV COVERAGE_GCOV_PATH="$failing_tool" ROOT="$root"
+if [[ -L "$coverage_dir/gcov" ]]; then
+  echo "The temporary gcov symlink was not removed after failure" >&2
+  exit 1
+fi
