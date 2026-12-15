@@ -124,5 +124,5 @@ def cc_tool_map(name, tools, **kwargs):
         actions = actions,
         tools = deduplicated_tools.labels,
         tool_index_for_action = deduplicated_tools.indexes,
-        **kwargs
+        **kwargs,
     )

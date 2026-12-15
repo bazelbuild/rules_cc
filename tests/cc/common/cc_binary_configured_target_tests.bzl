@@ -30,7 +30,7 @@ def cc_binary(name, **kwargs):
         kwargs["malloc"] = "//tests/cc/testutil/toolchains:mock_malloc"
     _actual_cc_binary(
         name = name,
-        **kwargs
+        **kwargs,
     )
 
 # Wrap cc_test to mock out common dependencies.
@@ -40,7 +40,7 @@ def cc_test(name, **kwargs):
         kwargs["malloc"] = "//tests/cc/testutil/toolchains:mock_malloc"
     _actual_cc_test(
         name = name,
-        **kwargs
+        **kwargs,
     )
 
 def _test_files_to_build(name, **kwargs):
@@ -53,7 +53,7 @@ def _test_files_to_build(name, **kwargs):
         name = name,
         impl = _test_files_to_build_impl,
         target = name + "/hello",
-        **kwargs
+        **kwargs,
     )
 
 def _test_files_to_build_impl(env, target):
@@ -75,7 +75,7 @@ def _test_headers_not_passed_to_linking_action(name, **kwargs):
             "//command_line_option:features": ["parse_headers"],
             "//command_line_option:process_headers_in_dependencies": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_headers_not_passed_to_linking_action_impl(env, target):
@@ -95,7 +95,7 @@ def _test_no_duplicate_linkopts(name, **kwargs):
         name = name,
         impl = _test_no_duplicate_linkopts_impl,
         target = name + "/hello",
-        **kwargs
+        **kwargs,
     )
 
 def _test_no_duplicate_linkopts_impl(env, target):
@@ -127,7 +127,7 @@ def _test_action_graph(name, **kwargs):
         test_features = [
             "no_dotd_file",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_action_graph_impl(env, target):
@@ -232,7 +232,7 @@ def _test_runtime_dynamic_libraries_copy_behavior(name, **kwargs):
             }),
             "size": "small",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_runtime_dynamic_libraries_copy_behavior_impl(env, target):
@@ -285,7 +285,7 @@ def _test_pic(name, **kwargs):
         config_settings = {
             "//command_line_option:force_pic": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_pic_impl(env, target):
@@ -314,7 +314,7 @@ def _generated_def_file_test(name, impl, with_action_configs = None, **kwargs):
             FEATURE_NAMES.windows_export_all_symbols,
         ],
         with_action_configs = with_action_configs,
-        **kwargs
+        **kwargs,
     )
 
 def _generated_def_file_action(env, target):
@@ -329,7 +329,7 @@ def _test_generated_def_file_uses_default_tool(name, **kwargs):
     _generated_def_file_test(
         name,
         _test_generated_def_file_uses_default_tool_impl,
-        **kwargs
+        **kwargs,
     )
 
 def _test_generated_def_file_uses_default_tool_impl(env, target):
@@ -343,7 +343,7 @@ def _test_generated_def_file_uses_toolchain_action(name, **kwargs):
         name,
         _test_generated_def_file_uses_toolchain_action_impl,
         with_action_configs = [ACTION_NAMES.generate_def_file],
-        **kwargs
+        **kwargs,
     )
 
 def _test_generated_def_file_uses_toolchain_action_impl(env, target):
@@ -369,7 +369,7 @@ def _cc_shared_library_generated_def_file_test(
         cc_shared_library,
         name = name + "/foo_shared",
         deps = [name + "/foo"],
-        **shared_lib_kwargs
+        **shared_lib_kwargs,
     )
     config_settings = {}
     if dynamic_library_pattern != None:
@@ -391,7 +391,7 @@ def _cc_shared_library_generated_def_file_test(
         attr_values = {
             "expected_dll_name": expected_dll_name,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _cc_shared_library_generated_def_file_test_impl(env, target):
@@ -415,7 +415,7 @@ def _test_cc_shared_library_generated_def_file_default_dll_name(name, **kwargs):
     _cc_shared_library_generated_def_file_test(
         name,
         expected_dll_name = "libfoo_shared.so",
-        **kwargs
+        **kwargs,
     )
 
 def _test_cc_shared_library_generated_def_file_mingw_dll_pattern(name, **kwargs):
@@ -423,7 +423,7 @@ def _test_cc_shared_library_generated_def_file_mingw_dll_pattern(name, **kwargs)
         name,
         expected_dll_name = "libfoo_shared.dll",
         dynamic_library_pattern = ["lib", ".dll"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_cc_shared_library_generated_def_file_msvc_dll_pattern(name, **kwargs):
@@ -431,7 +431,7 @@ def _test_cc_shared_library_generated_def_file_msvc_dll_pattern(name, **kwargs):
         name,
         expected_dll_name = "foo_shared.dll",
         dynamic_library_pattern = ["", ".dll"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_cc_shared_library_generated_def_file_shared_lib_name(name, **kwargs):
@@ -439,7 +439,7 @@ def _test_cc_shared_library_generated_def_file_shared_lib_name(name, **kwargs):
         name,
         expected_dll_name = "custom_foo.pyd",
         shared_lib_name = "custom_foo.pyd",
-        **kwargs
+        **kwargs,
     )
 
 def _test_cc_shared_library_generated_def_file_shared_lib_name_with_subdir(name, **kwargs):
@@ -447,7 +447,7 @@ def _test_cc_shared_library_generated_def_file_shared_lib_name_with_subdir(name,
         name,
         expected_dll_name = "custom_foo.dll",
         shared_lib_name = "subdir/custom_foo.dll",
-        **kwargs
+        **kwargs,
     )
 
 def _test_duplicate_linkopts(name, **kwargs):
@@ -476,7 +476,7 @@ def _test_duplicate_linkopts(name, **kwargs):
         name = name,
         impl = _test_duplicate_linkopts_impl,
         target = name + "/app",
-        **kwargs
+        **kwargs,
     )
 
 def _test_duplicate_linkopts_impl(env, target):
@@ -506,7 +506,7 @@ def _test_unsupported_src_file(name, **kwargs):
         impl = _test_unsupported_src_file_impl,
         target = name + "/bad",
         expect_failure = True,
-        **kwargs
+        **kwargs,
     )
 
 def _test_unsupported_src_file_impl(env, target):
@@ -534,7 +534,7 @@ def _test_missing_action_config_for_strip_is_a_rule_error(name, **kwargs):
             ACTION_NAMES.cpp_link_executable,
         ],
         expect_failure = True,
-        **kwargs
+        **kwargs,
     )
 
 def _test_missing_action_config_for_strip_is_a_rule_error_impl(env, target):
@@ -556,7 +556,7 @@ def _test_sanitize_pwd_feature_enabled(name, **kwargs):
         config_settings = {
             "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:linux_x86_64")),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_sanitize_pwd_feature_enabled_impl(env, target):
@@ -577,7 +577,7 @@ def _test_sanitize_pwd_feature_disabled(name, **kwargs):
         config_settings = {
             "//command_line_option:features": ["-sanitize_pwd"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_sanitize_pwd_feature_disabled_impl(env, target):
@@ -598,7 +598,7 @@ def _test_sanitize_pwd_macos_no_pwd(name, **kwargs):
         config_settings = {
             "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:macos_arm64")),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_sanitize_pwd_macos_no_pwd_impl(env, target):
@@ -637,7 +637,7 @@ def _test_system_include_paths_reclassifies_local_includes_without_propagation(n
         config_settings = {
             "//command_line_option:features": ["system_include_paths"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_system_include_paths_reclassifies_local_includes_without_propagation_impl(env, target):
@@ -676,7 +676,7 @@ def _test_system_include_paths_reclassifies_local_includes_after_includes(name, 
         config_settings = {
             "//command_line_option:features": ["system_include_paths"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_system_include_paths_reclassifies_local_includes_after_includes_impl(env, target):
@@ -717,7 +717,7 @@ def _test_external_include_paths_reclassifies_external_quote_includes(name, **kw
         impl = _test_external_include_paths_reclassifies_external_quote_includes_impl,
         target = name + "/hello",
         test_features = [FEATURE_NAMES.external_include_paths],
-        **kwargs
+        **kwargs,
     )
 
 def _test_external_include_paths_reclassifies_external_quote_includes_impl(env, target):
@@ -778,7 +778,7 @@ def _test_linkopts_diamond(name, **kwargs):
         name = name,
         impl = _test_linkopts_diamond_impl,
         target = name + "/app",
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkopts_diamond_impl(env, target):
@@ -835,7 +835,7 @@ def _test_linkopts_fake_diamond(name, **kwargs):
         name = name,
         impl = _test_linkopts_fake_diamond_impl,
         target = name + "/app",
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkopts_fake_diamond_impl(env, target):
@@ -988,7 +988,7 @@ def _test_cc_runtimes_added_to_libraries(name, **kwargs):
                 ],
             ),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_cc_runtimes_added_to_libraries_impl(env, target):
@@ -1030,7 +1030,7 @@ def _test_runfiles_library_linkable_more_than_once(name, **kwargs):
             FEATURE_NAMES.supports_pic,
             FEATURE_NAMES.supports_dynamic_linker,
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_runfiles_library_linkable_more_than_once_impl(env, target):
@@ -1053,7 +1053,7 @@ def _test_ignore_custom_malloc(name, **kwargs):
         config_settings = {
             "//command_line_option:custom_malloc": custom_malloc_label,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_ignore_custom_malloc_impl(env, target):
@@ -1072,7 +1072,7 @@ def _test_custom_malloc(name, **kwargs):
         config_settings = {
             "//command_line_option:custom_malloc": custom_malloc_label,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_custom_malloc_impl(env, target):
@@ -1091,7 +1091,7 @@ def _test_app_linking_static(name, **kwargs):
             FEATURE_NAMES.supports_dynamic_linker,
             FEATURE_NAMES.supports_interface_shared_libraries,
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_app_linking_static_impl(env, target):
@@ -1132,7 +1132,7 @@ def _test_app_linking_dynamic(name, **kwargs):
             FEATURE_NAMES.supports_dynamic_linker,
             FEATURE_NAMES.supports_interface_shared_libraries,
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_app_linking_dynamic_impl(env, target):
@@ -1179,7 +1179,7 @@ def _test_so_in_srcs(name, **kwargs):
         name = name,
         impl = _test_so_in_srcs_impl,
         target = name + "/cookies",
-        **kwargs
+        **kwargs,
     )
 
 def _test_so_in_srcs_impl(env, target):
@@ -1236,7 +1236,7 @@ def _test_dynamic_deps_runfiles(name, **kwargs):
             "supports_dynamic_linker",
             "supports_interface_shared_libraries",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_dynamic_deps_runfiles_impl(env, targets):
@@ -1297,7 +1297,7 @@ def _test_transitive_libs_are_collected(name, **kwargs):
             "//command_line_option:start_end_lib": False,
         },
         test_features = [FEATURE_NAMES.supports_pic],
-        **kwargs
+        **kwargs,
     )
 
 def _test_transitive_libs_are_collected_impl(env, target):
@@ -1315,7 +1315,7 @@ def _test_transitive_linkstamps_are_collected(name, **kwargs):
         name = name,
         impl = _test_transitive_linkstamps_are_collected_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_transitive_linkstamps_are_collected_impl(env, target):
@@ -1334,7 +1334,7 @@ def _test_linker_toolchain_feature(name, **kwargs):
         impl = _test_linker_toolchain_feature_impl,
         target = name + "/foo",
         test_features = [FEATURE_NAMES.link_env],
-        **kwargs
+        **kwargs,
     )
 
 def _test_linker_toolchain_feature_impl(env, target):
@@ -1362,7 +1362,7 @@ def _test_go_code_comes_after_deps(name, **kwargs):
         name = name,
         impl = _test_go_code_comes_after_deps_impl,
         target = name + "/bin",
-        **kwargs
+        **kwargs,
     )
 
 def _test_go_code_comes_after_deps_impl(env, target):
@@ -1390,7 +1390,7 @@ def _test_additional_linker_inputs(name, **kwargs):
         name = name,
         impl = _test_additional_linker_inputs_impl,
         target = name + "/bin",
-        **kwargs
+        **kwargs,
     )
 
 def _test_additional_linker_inputs_impl(env, target):
@@ -1429,7 +1429,7 @@ def _test_conflicting_linkstamps(name, **kwargs):
         name = name,
         impl = _test_conflicting_linkstamps_impl,
         target = name + "/bin",
-        **kwargs
+        **kwargs,
     )
 
 def _test_conflicting_linkstamps_impl(_env, _target):
@@ -1469,7 +1469,7 @@ def _test_compilation_prerequisites_in_output_group(name, **kwargs):
         attr_values = {
             "out_file": out_file,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_compilation_prerequisites_in_output_group_impl(env, target):
@@ -1513,7 +1513,7 @@ def _test_pic_mode_prefers_pic_libs_force_pic_disabled(name, **kwargs):
         config_settings = {
             "//command_line_option:force_pic": False,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_pic_mode_prefers_pic_libs_force_pic_disabled_impl(env, target):
@@ -1531,7 +1531,7 @@ def _test_pic_mode_prefers_pic_libs_force_pic_enabled(name, **kwargs):
         config_settings = {
             "//command_line_option:force_pic": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_pic_mode_prefers_pic_libs_force_pic_enabled_impl(env, target):
@@ -1562,7 +1562,7 @@ def _test_pic_mode_uses_pic_libs(name, **kwargs):
         config_settings = {
             "//command_line_option:force_pic": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_pic_mode_uses_pic_libs_impl(env, target):
@@ -1592,7 +1592,7 @@ def _test_pic_mode_does_not_use_nopic_library_force_pic_disabled(name, **kwargs)
         config_settings = {
             "//command_line_option:force_pic": False,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_pic_mode_does_not_use_nopic_library_force_pic_disabled_impl(env, target):
@@ -1610,7 +1610,7 @@ def _test_pic_mode_does_not_use_nopic_library_force_pic_enabled(name, **kwargs):
         config_settings = {
             "//command_line_option:force_pic": True,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_pic_mode_does_not_use_nopic_library_force_pic_enabled_impl(env, target):
@@ -1628,7 +1628,7 @@ def _test_pic_mode_does_not_use_nopic_binary(name, **kwargs):
         impl = _test_pic_mode_does_not_use_nopic_binary_impl,
         target = name + "/mybinary",
         test_features = [FEATURE_NAMES.supports_pic],
-        **kwargs
+        **kwargs,
     )
 
 def _test_pic_mode_does_not_use_nopic_binary_impl(env, target):
@@ -1663,7 +1663,7 @@ def _register_link_staticness_test(name, target_under_test, expected_static, con
             # Note: Already the previous Java tests set --cpu=k8 for these tests.
             "//command_line_option:platforms": [Label("//tests/cc/testutil:linux_x86_64")],
         },
-        **config_settings
+        **config_settings,
     )
     cc_analysis_test(
         name = name,
@@ -1677,7 +1677,7 @@ def _register_link_staticness_test(name, target_under_test, expected_static, con
         attr_values = {
             "expected_static": expected_static,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _link_staticness_test_impl(env, target):
@@ -1721,7 +1721,7 @@ def _test_link_staticness_binary_static_dynamic_mode_default(name, **kwargs):
             "//command_line_option:dynamic_mode": "default",
         },
         with_features = [FEATURE_NAMES.supports_pic, FEATURE_NAMES.supports_dynamic_linker],
-        **kwargs
+        **kwargs,
     )
 
 def _test_link_staticness_hello_test_dynamic_mode_default(name, **kwargs):
@@ -1734,7 +1734,7 @@ def _test_link_staticness_hello_test_dynamic_mode_default(name, **kwargs):
             "//command_line_option:dynamic_mode": "default",
         },
         with_features = [FEATURE_NAMES.supports_pic, FEATURE_NAMES.supports_dynamic_linker],
-        **kwargs
+        **kwargs,
     )
 
 def _test_link_staticness_hello_test_linkstatic_dynamic_mode_default(name, **kwargs):
@@ -1747,7 +1747,7 @@ def _test_link_staticness_hello_test_linkstatic_dynamic_mode_default(name, **kwa
             "//command_line_option:dynamic_mode": "default",
         },
         with_features = [FEATURE_NAMES.supports_pic, FEATURE_NAMES.supports_dynamic_linker],
-        **kwargs
+        **kwargs,
     )
 
 # Off Config Suite
@@ -1761,7 +1761,7 @@ def _test_link_staticness_binary_static_dynamic_mode_off(name, **kwargs):
             "//command_line_option:dynamic_mode": "off",
         },
         with_features = [FEATURE_NAMES.supports_pic, FEATURE_NAMES.supports_dynamic_linker],
-        **kwargs
+        **kwargs,
     )
 
 def _test_link_staticness_hello_test_dynamic_mode_off(name, **kwargs):
@@ -1774,7 +1774,7 @@ def _test_link_staticness_hello_test_dynamic_mode_off(name, **kwargs):
             "//command_line_option:dynamic_mode": "off",
         },
         with_features = [FEATURE_NAMES.supports_pic, FEATURE_NAMES.supports_dynamic_linker],
-        **kwargs
+        **kwargs,
     )
 
 def _test_link_staticness_hello_test_linkstatic_dynamic_mode_off(name, **kwargs):
@@ -1787,7 +1787,7 @@ def _test_link_staticness_hello_test_linkstatic_dynamic_mode_off(name, **kwargs)
             "//command_line_option:dynamic_mode": "off",
         },
         with_features = [FEATURE_NAMES.supports_pic, FEATURE_NAMES.supports_dynamic_linker],
-        **kwargs
+        **kwargs,
     )
 
 # Fully Config Suite
@@ -1801,7 +1801,7 @@ def _test_link_staticness_binary_static_dynamic_mode_fully(name, **kwargs):
             "//command_line_option:dynamic_mode": "fully",
         },
         with_features = [FEATURE_NAMES.supports_pic, FEATURE_NAMES.supports_dynamic_linker],
-        **kwargs
+        **kwargs,
     )
 
 def _test_link_staticness_hello_test_dynamic_mode_fully(name, **kwargs):
@@ -1814,7 +1814,7 @@ def _test_link_staticness_hello_test_dynamic_mode_fully(name, **kwargs):
             "//command_line_option:dynamic_mode": "fully",
         },
         with_features = [FEATURE_NAMES.supports_pic, FEATURE_NAMES.supports_dynamic_linker],
-        **kwargs
+        **kwargs,
     )
 
 def _test_link_staticness_hello_test_linkstatic_dynamic_mode_fully(name, **kwargs):
@@ -1827,7 +1827,7 @@ def _test_link_staticness_hello_test_linkstatic_dynamic_mode_fully(name, **kwarg
             "//command_line_option:dynamic_mode": "fully",
         },
         with_features = [FEATURE_NAMES.supports_pic, FEATURE_NAMES.supports_dynamic_linker],
-        **kwargs
+        **kwargs,
     )
 
 def _create_linking_mode_features_dep_tree(name):
@@ -1850,7 +1850,7 @@ def _register_linking_mode_features_test(name, target_under_test, expected_mode,
             # Linux. TODO: Do we want to test this separately for Apple targets?
             "//command_line_option:platforms": [Label("//tests/cc/testutil:linux_x86_64")],
         },
-        **config_settings
+        **config_settings,
     )
     cc_analysis_test(
         name = name,
@@ -1868,7 +1868,7 @@ def _register_linking_mode_features_test(name, target_under_test, expected_mode,
         attr_values = {
             "expected_mode": expected_mode,
         },
-        **kwargs
+        **kwargs,
     )
 
 def _linking_mode_features_test_impl(env, target):
@@ -1892,7 +1892,7 @@ def _test_linking_mode_features_true_fully(name, **kwargs):
         name + "/linkstatic_true",
         "dynamic",
         config_settings = {"//command_line_option:dynamic_mode": "fully"},
-        **kwargs
+        **kwargs,
     )
 
 def _test_linking_mode_features_false_fully(name, **kwargs):
@@ -1902,7 +1902,7 @@ def _test_linking_mode_features_false_fully(name, **kwargs):
         name + "/linkstatic_false",
         "dynamic",
         config_settings = {"//command_line_option:dynamic_mode": "fully"},
-        **kwargs
+        **kwargs,
     )
 
 # Off Config
@@ -1913,7 +1913,7 @@ def _test_linking_mode_features_true_off(name, **kwargs):
         name + "/linkstatic_true",
         "static",
         config_settings = {"//command_line_option:dynamic_mode": "off"},
-        **kwargs
+        **kwargs,
     )
 
 def _test_linking_mode_features_false_off(name, **kwargs):
@@ -1923,7 +1923,7 @@ def _test_linking_mode_features_false_off(name, **kwargs):
         name + "/linkstatic_false",
         "static",
         config_settings = {"//command_line_option:dynamic_mode": "off"},
-        **kwargs
+        **kwargs,
     )
 
 # Regression test for b/157471662.
@@ -1938,7 +1938,7 @@ def _test_link_shared_does_not_have_to_provide_extension(name, **kwargs):
         name = name,
         impl = _test_link_shared_does_not_have_to_provide_extension_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_link_shared_does_not_have_to_provide_extension_impl(env, target):
@@ -1959,7 +1959,7 @@ def _test_link_shared_reports_library_with_copied_dynamic_libraries(name, **kwar
         impl = _link_shared_reports_library_impl,
         target = name + "/foo",
         test_features = [FEATURE_NAMES.copy_dynamic_libraries_to_binary],
-        **kwargs
+        **kwargs,
     )
 
 def _link_shared_reports_library_impl(env, target):
@@ -1978,7 +1978,7 @@ def _test_pdb_files(name, **kwargs):
         impl = _test_pdb_files_impl,
         target = name + "/bin.dll",
         test_features = [FEATURE_NAMES.generate_pdb_file],
-        **kwargs
+        **kwargs,
     )
 
 def _test_pdb_files_impl(env, target):
@@ -2004,7 +2004,7 @@ def _test_coverage_support_always_provided(name, **kwargs):
             "//command_line_option:collect_code_coverage": "true",
             "//command_line_option:instrumentation_filter": "/unused",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_coverage_support_always_provided_impl(env, target):
@@ -2058,7 +2058,7 @@ def _test_malloc_is_compile_time_dep(name, **kwargs):
         config_settings = {
             "//command_line_option:custom_malloc": Label("//tests/cc/common:" + name + "/malloc"),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_malloc_is_compile_time_dep_impl(env, target):
@@ -2085,7 +2085,7 @@ def _test_custom_malloc_filegroup(name, **kwargs):
         config_settings = {
             "//command_line_option:custom_malloc": Label("//tests/cc/common:" + name + "/custom_malloc"),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_custom_malloc_filegroup_impl(env, target):  # buildifier: disable=unused-variable
@@ -2106,7 +2106,7 @@ def _test_pic_and_no_pic_gcno_files(name, **kwargs):
             "//command_line_option:collect_code_coverage": "true",
             "//command_line_option:compilation_mode": "opt",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_pic_and_no_pic_gcno_files_impl(env, target):
@@ -2131,7 +2131,7 @@ def _test_cctoolchain_coverage_files(name, **kwargs):
         config_settings = {
             "//command_line_option:collect_code_coverage": "true",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_cctoolchain_coverage_files_impl(env, target):
@@ -2161,7 +2161,7 @@ def _test_thin_lto(name, **kwargs):
         impl = _test_thin_lto_impl,
         target = name + "/hello",
         test_features = ["thin_lto", "supports_start_end_lib"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_impl(env, target):
@@ -2189,7 +2189,7 @@ def _test_thin_lto_disabled(name, **kwargs):
         target = name + "/hello",
         with_features = ["thin_lto", "supports_start_end_lib"],
         test_features = ["-thin_lto", "supports_start_end_lib"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_thin_lto_disabled_impl(env, target):
@@ -2224,7 +2224,7 @@ def _setup_embedded_runtimes_test(name, linkstatic, impl, **kwargs):
             # so force the target platform to Linux to select the k8 mock toolchain on macOS hosts.
             "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:linux_x86_64")),
         },
-        **kwargs
+        **kwargs,
     )
 
 # Regression test for b/5604285 (default dynamic linking mode on cc_test).
@@ -2233,7 +2233,7 @@ def _test_embedded_runtimes(name, **kwargs):
         name = name,
         linkstatic = False,
         impl = _test_embedded_runtimes_impl,
-        **kwargs
+        **kwargs,
     )
 
 def _test_embedded_runtimes_impl(env, target):
@@ -2249,7 +2249,7 @@ def _test_embedded_runtimes_static(name, **kwargs):
         name = name,
         linkstatic = True,
         impl = _test_embedded_runtimes_static_impl,
-        **kwargs
+        **kwargs,
     )
 
 def _test_embedded_runtimes_static_impl(env, target):
@@ -2296,7 +2296,7 @@ def _test_cpp_module_maps(name, **kwargs):
         impl = _test_cpp_module_maps_impl,
         target = name + "/app",
         with_features = [FEATURE_NAMES.module_maps],
-        **kwargs
+        **kwargs,
     )
 
 def _test_cpp_module_maps_impl(env, target):
@@ -2319,7 +2319,7 @@ def _test_no_layering_check(name, **kwargs):
         target = name + "/lib",
         with_features = ["simple_layering_check"],
         test_features = [FEATURE_NAMES.layering_check],
-        **kwargs
+        **kwargs,
     )
 
 def _test_no_layering_check_impl(env, target):
@@ -2350,7 +2350,7 @@ def _setup_cpp_host_compilation_flags_test(name, pkg_default_feature, cmdline_fe
         config_settings = {
             "//command_line_option:host_features": [cmdline_feature],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _get_exec_compile_action(env, target):
@@ -2365,7 +2365,7 @@ def _test_negative_flag_overrides_positive_default_feature_in_exec_config(name, 
         pkg_default_feature = FEATURE_NAMES.simple_compile_feature,
         cmdline_feature = "-" + FEATURE_NAMES.simple_compile_feature,
         impl = _test_negative_flag_overrides_positive_default_feature_in_exec_config_impl,
-        **kwargs
+        **kwargs,
     )
 
 def _test_negative_flag_overrides_positive_default_feature_in_exec_config_impl(env, target):
@@ -2377,7 +2377,7 @@ def _test_positive_flag_does_not_override_negative_default_feature_in_exec_confi
         pkg_default_feature = "-" + FEATURE_NAMES.simple_compile_feature,
         cmdline_feature = FEATURE_NAMES.simple_compile_feature,
         impl = _test_positive_flag_does_not_override_negative_default_feature_in_exec_config_impl,
-        **kwargs
+        **kwargs,
     )
 
 def _test_positive_flag_does_not_override_negative_default_feature_in_exec_config_impl(env, target):
@@ -2389,7 +2389,7 @@ def _test_positive_flag_in_command_line_and_in_pkg_default_feature_in_exec_confi
         pkg_default_feature = FEATURE_NAMES.simple_compile_feature,
         cmdline_feature = FEATURE_NAMES.simple_compile_feature,
         impl = _test_positive_flag_in_command_line_and_in_pkg_default_feature_in_exec_config_impl,
-        **kwargs
+        **kwargs,
     )
 
 def _test_positive_flag_in_command_line_and_in_pkg_default_feature_in_exec_config_impl(env, target):
@@ -2424,7 +2424,7 @@ def _test_no_all_load_for_always_link_deps(name, **kwargs):
         config_settings = {
             "//command_line_option:platforms": str(Label("//tests/cc/testutil/toolchains:macos_arm64")),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_no_all_load_for_always_link_deps_impl(env, target):

@@ -124,5 +124,5 @@ def cc_nested_args(
         requires_false = requires_false,
         requires_equal = requires_equal,
         requires_equal_value = requires_equal_value,
-        **kwargs
+        **kwargs,
     )

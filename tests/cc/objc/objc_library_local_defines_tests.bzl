@@ -33,7 +33,7 @@ def _test_local_defines_in_compile_action(name, **kwargs):
         target = name + "_lib",
         with_action_configs = _OBJC_ACTION_CONFIGS,
         test_features = [FEATURE_NAMES.preprocessor_defines],
-        **kwargs
+        **kwargs,
     )
 
 def _test_local_defines_in_compile_action_impl(env, target):
@@ -55,7 +55,7 @@ def _test_local_defines_not_in_cc_info(name, **kwargs):
         impl = _test_local_defines_not_in_cc_info_impl,
         target = name + "_lib",
         with_action_configs = _OBJC_ACTION_CONFIGS,
-        **kwargs
+        **kwargs,
     )
 
 def _test_local_defines_not_in_cc_info_impl(env, target):
@@ -83,7 +83,7 @@ def _test_local_defines_not_propagated_to_dependent(name, **kwargs):
         impl = _test_local_defines_not_propagated_to_dependent_impl,
         target = name + "_lib",
         with_action_configs = _OBJC_ACTION_CONFIGS,
-        **kwargs
+        **kwargs,
     )
 
 def _test_local_defines_not_propagated_to_dependent_impl(env, target):

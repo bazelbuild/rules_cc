@@ -35,7 +35,7 @@ def _test_static_library_only_output_groups(name, **kwargs):
         impl = _test_static_library_only_output_groups_impl,
         test_features = ["supports_dynamic_linker"],
         target = name + "/lib",
-        **kwargs
+        **kwargs,
     )
 
 def _test_static_library_only_output_groups_impl(env, target):
@@ -59,7 +59,7 @@ def _test_shared_library_only_output_groups(name, **kwargs):
         impl = _test_shared_library_only_output_groups_impl,
         test_features = ["supports_dynamic_linker"],
         target = name + "/lib",
-        **kwargs
+        **kwargs,
     )
 
 def _test_shared_library_only_output_groups_impl(env, target):
@@ -83,7 +83,7 @@ def _test_static_and_dynamic_library_output_groups(name, **kwargs):
         impl = _test_static_and_dynamic_library_output_groups_impl,
         test_features = ["supports_dynamic_linker"],
         target = name + "/lib",
-        **kwargs
+        **kwargs,
     )
 
 def _test_static_and_dynamic_library_output_groups_impl(env, target):
@@ -109,7 +109,7 @@ def _test_shared_and_dynamic_library_output_groups(name, **kwargs):
         impl = _test_shared_and_dynamic_library_output_groups_impl,
         test_features = ["supports_dynamic_linker"],
         target = name + "/lib",
-        **kwargs
+        **kwargs,
     )
 
 def _test_shared_and_dynamic_library_output_groups_impl(env, target):
@@ -134,7 +134,7 @@ def _test_module_output_groups(name, **kwargs):
         target = name + "/lib",
         test_features = ["header_modules_feature_configuration"],
         impl = _test_module_output_groups_impl,
-        **kwargs
+        **kwargs,
     )
 
 def _test_module_output_groups_impl(env, target):
@@ -176,7 +176,7 @@ def _test_compilation_outputs_group(name, **kwargs):
         test_features = [
             "supports_pic",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_compilation_outputs_group_impl(env, target):

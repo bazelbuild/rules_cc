@@ -165,7 +165,7 @@ def _attributes(ctx):
         if_so_builder = ctx.file._interface_library_builder,
         allowlist_for_layering_check = _package_specification_provider(ctx, "disabling_parse_headers_and_layering_check_allowed"),
         build_info_files = _provider(ctx.attr._build_info_translator, OutputGroupInfo),
-        **legacy_file_groups
+        **legacy_file_groups,
     )
 
 def _cc_toolchain_impl(ctx):

@@ -276,5 +276,5 @@ subjects = struct(
         runfiles = runfiles_subject,
         dict_key = dict_key_subject,
         args_by_action = _args_by_action_subject,
-    ) | {factory.name: factory.factory for factory in FACTORIES})
+    ) | {factory.name: factory.factory for factory in FACTORIES}),
 )

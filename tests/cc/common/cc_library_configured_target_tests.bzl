@@ -63,7 +63,7 @@ def _test_cc_library_data_in_runfiles(name, **kwargs):
         name = name,
         impl = _test_cc_library_data_in_runfiles_impl,
         target = name + "_lib_with_data",
-        **kwargs
+        **kwargs,
     )
 
 def _test_cc_library_data_in_runfiles_impl(env, target):
@@ -150,7 +150,7 @@ def _test_coverage_matching_target_is_instrumented(name, **kwargs):
         impl = _test_coverage_target_is_instrumented_impl,
         target = _declare_instrumented_lib(name),
         config_settings = _COVERAGE_CONFIG_SETTINGS,
-        **kwargs
+        **kwargs,
     )
 
 # A target that isn't matched by the instrumentation filter itself still has to be instrumented if
@@ -168,7 +168,7 @@ def _test_coverage_dep_makes_target_instrumented(name, **kwargs):
         impl = _test_coverage_target_is_instrumented_impl,
         target = name + "/dep_user",
         config_settings = _COVERAGE_CONFIG_SETTINGS,
-        **kwargs
+        **kwargs,
     )
 
 def _test_coverage_implementation_dep_makes_target_instrumented(name, **kwargs):
@@ -184,7 +184,7 @@ def _test_coverage_implementation_dep_makes_target_instrumented(name, **kwargs):
         impl = _test_coverage_target_is_instrumented_impl,
         target = name + "/impl_dep_user",
         config_settings = _COVERAGE_CONFIG_SETTINGS,
-        **kwargs
+        **kwargs,
     )
 
 # metadata_files is transitive, so it isn't sufficient to assert that it is non-empty: the .gcno
@@ -210,7 +210,7 @@ def _test_coverage_unmatched_target_is_not_instrumented(name, **kwargs):
         impl = _test_coverage_unmatched_target_is_not_instrumented_impl,
         target = name + "/unrelated",
         config_settings = _COVERAGE_CONFIG_SETTINGS,
-        **kwargs
+        **kwargs,
     )
 
 def _test_coverage_unmatched_target_is_not_instrumented_impl(env, target):
@@ -234,7 +234,7 @@ def _test_coverage_module_action_has_no_gcno_file(name, **kwargs):
         target = name + "/instrumented",
         config_settings = _COVERAGE_CONFIG_SETTINGS,
         test_features = ["header_modules_feature_configuration"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_coverage_module_action_has_no_gcno_file_impl(env, target):

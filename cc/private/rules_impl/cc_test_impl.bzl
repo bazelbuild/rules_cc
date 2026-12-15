@@ -66,7 +66,7 @@ def _impl(ctx):
         ctx,
         binary_info,
         processed_environment = processed_environment,
-        **cc_test_info.get_runner.args
+        **cc_test_info.get_runner.args,
     )
     providers.extend(test_providers)
     return providers

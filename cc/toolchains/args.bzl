@@ -348,5 +348,5 @@ def cc_args(
         requires_equal = requires_equal,
         requires_equal_value = requires_equal_value,
         requires_any_of = requires_any_of,
-        **kwargs
+        **kwargs,
     )

@@ -45,5 +45,5 @@ def cc_directory_tool(name, directory, executable, data = [], exclude = [], allo
     cc_tool(
         name = name,
         src = files_name,
-        **kwargs
+        **kwargs,
     )

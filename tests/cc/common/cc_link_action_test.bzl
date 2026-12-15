@@ -36,7 +36,7 @@ def _test_linkopts_and_lib_srcs_order(name, **kwargs):
         },
         impl = _test_linkopts_and_lib_srcs_order_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _extract_x_linker_args(args):
@@ -112,7 +112,7 @@ def _test_dynamic_mode_libraries_unaffected_by_legacy_whole_archive(name, **kwar
         attrs = {
             "_is_macos": attr.label(default = "@platforms//os:macos"),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_dynamic_mode_libraries_unaffected_by_legacy_whole_archive_impl(env, targets):
@@ -169,7 +169,7 @@ def _test_dynamic_mode_srcs_with_feature(name, **kwargs):
         config_settings = {
             "//command_line_option:force_pic": "True",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_dynamic_mode_srcs_with_feature_impl(env, targets):
@@ -229,7 +229,7 @@ def _test_dynamic_mode_swrcs_without_feature(name, **kwargs):
             "//command_line_option:force_pic": "True",
             "//command_line_option:dynamic_mode": "default",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_dynamic_mode_swrcs_without_feature_impl(env, target):
@@ -257,7 +257,7 @@ def _test_interface_output_for_dynamic_library(name, **kwargs):
             "supports_dynamic_linker",
             "supports_interface_shared_libraries",
         ],
-        **kwargs
+        **kwargs,
     )
 
 def _test_interface_output_for_dynamic_library_impl(env, target):
@@ -286,7 +286,7 @@ def _test_pie_disabled_for_shared_libraries(name, **kwargs):
         name = name,
         impl = _test_pie_disabled_for_shared_libraries_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_pie_disabled_for_shared_libraries_impl(env, target):
@@ -311,7 +311,7 @@ def _test_pie_option_kept_for_executables(name, **kwargs):
         name = name,
         impl = _test_pie_option_kept_for_executables_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_pie_option_kept_for_executables_impl(env, target):
@@ -353,7 +353,7 @@ def _test_linkopts_come_after_linker_inputs(name, **kwargs):
         name = name,
         impl = _test_linkopts_come_after_linker_inputs_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkopts_come_after_linker_inputs_impl(env, target):
@@ -392,7 +392,7 @@ def _test_linkstamp_objects_exposed(name, **kwargs):
         name = name,
         impl = _test_linkstamp_objects_exposed_impl,
         target = name + "/foo",
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkstamp_objects_exposed_impl(env, target):
@@ -438,7 +438,7 @@ def _test_linkopts_for_generated_library(name, **kwargs):
         attrs = {
             "_is_macos": attr.label(default = "@platforms//os:macos"),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_linkopts_for_generated_library_impl(env, target):
@@ -476,7 +476,7 @@ def _test_cc_library_linkopts_in_shared_library(name, **kwargs):
         impl = _test_cc_library_linkopts_in_shared_library_impl,
         target = name + "/foo",
         test_features = ["supports_dynamic_linker"],
-        **kwargs
+        **kwargs,
     )
 
 def _test_cc_library_linkopts_in_shared_library_impl(env, target):

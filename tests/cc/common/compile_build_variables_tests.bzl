@@ -12,7 +12,7 @@ def cc_binary(name, **kwargs):
         kwargs["malloc"] = "//tests/cc/testutil/toolchains:mock_malloc"
     _actual_cc_binary(
         name = name,
-        **kwargs
+        **kwargs,
     )
 
 def _compile_action(env, target, src_base_name):
@@ -45,7 +45,7 @@ def _test_presence_of_basic_variables(name, **kwargs):
         name = name,
         impl = _test_presence_of_basic_variables_impl,
         target = name + "/bin",
-        **kwargs
+        **kwargs,
     )
 
 def _test_presence_of_basic_variables_impl(env, target):
@@ -76,7 +76,7 @@ def _test_presence_of_configuration_compile_flags(name, **kwargs):
         config_settings = {
             "//command_line_option:copt": ["-foo"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_presence_of_configuration_compile_flags_impl(env, target):
@@ -102,7 +102,7 @@ def _test_presence_of_conly_flags(name, **kwargs):
             "//command_line_option:cxxopt": ["-not-passed"],
             "//command_line_option:per_file_copt": [target_label + "@-per-file"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_presence_of_conly_flags_impl(env, target):
@@ -130,7 +130,7 @@ def _test_cxx_flags_order(name, **kwargs):
             "//command_line_option:conlyopt": ["-not-passed"],
             "//command_line_option:per_file_copt": [target_label + "@-per-file"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_cxx_flags_order_impl(env, target):
@@ -159,7 +159,7 @@ def _test_per_file_copts_are_in_user_compile_flags(name, **kwargs):
                 target_label + "@-baz",
             ],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_per_file_copts_are_in_user_compile_flags_impl(env, target):
@@ -194,7 +194,7 @@ def _test_host_per_file_copts_are_in_user_compile_flags(name, **kwargs):
                 target_label + "@-baz",
             ],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_host_per_file_copts_are_in_user_compile_flags_impl(env, target):
@@ -215,7 +215,7 @@ def _test_presence_of_sysroot_build_variable(name, **kwargs):
         name = name,
         impl = _test_presence_of_sysroot_build_variable_impl,
         target = name + "/bin",
-        **kwargs
+        **kwargs,
     )
 
 def _test_presence_of_sysroot_build_variable_impl(env, target):
@@ -240,7 +240,7 @@ def _test_target_sysroot_without_platforms(name, **kwargs):
             "//command_line_option:grte_top": Label("//tests/cc/common:" + name + "/target_libc"),
             "//command_line_option:host_grte_top": Label("//tests/cc/testutil/toolchains:everything"),
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_target_sysroot_without_platforms_impl(env, target):
@@ -266,7 +266,7 @@ def _test_target_sysroot_with_platforms(name, **kwargs):
             "//command_line_option:host_grte_top": Label("//tests/cc/testutil/toolchains:everything"),
             "//command_line_option:platforms": [Label("//tests/cc/testutil/toolchains:linux_x86_64")],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_target_sysroot_with_platforms_impl(env, target):
@@ -287,7 +287,7 @@ def _test_presence_of_is_using_fission_variable(name, **kwargs):
         config_settings = {
             "//command_line_option:fission": ["yes"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_presence_of_is_using_fission_variable_impl(env, target):
@@ -315,7 +315,7 @@ def _test_presence_of_is_using_fission_and_per_debug_object_file_variables_with_
             "//command_line_option:fission": ["yes"],
             "//command_line_option:features": ["thin_lto"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_presence_of_is_using_fission_and_per_debug_object_file_variables_with_thinlto_impl(env, target):
@@ -346,7 +346,7 @@ def _test_presence_of_per_object_debug_file_build_variable(name, **kwargs):
         config_settings = {
             "//command_line_option:fission": ["yes"],
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_presence_of_per_object_debug_file_build_variable_impl(env, target):
@@ -367,7 +367,7 @@ def _test_presence_of_min_os_version_build_variable(name, **kwargs):
         config_settings = {
             "//command_line_option:minimum_os_version": "6",
         },
-        **kwargs
+        **kwargs,
     )
 
 def _test_presence_of_min_os_version_build_variable_impl(env, target):

@@ -375,7 +375,7 @@ def _create_action(
         action_name = action_name,
         build_variables = build_variables,
         parameter_file_type = parameter_file_type,
-        **get_link_args_kwargs
+        **get_link_args_kwargs,
     )
 
     env = _cc_common_internal.get_environment_variables(

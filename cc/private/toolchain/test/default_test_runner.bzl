@@ -68,5 +68,5 @@ def compat_toolchain(*, name, **kwargs):
 
     native.toolchain(
         name = name,
-        **kwargs
+        **kwargs,
     )

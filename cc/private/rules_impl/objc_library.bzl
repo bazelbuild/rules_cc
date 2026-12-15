@@ -183,5 +183,5 @@ in binary targets that depend on this library."""),
 
 objc_library = rule(
     cfg = semantics.apple_crosstool_transition,
-    **OBJC_LIBRARY_RULE_KWARGS
+    **OBJC_LIBRARY_RULE_KWARGS,
 )

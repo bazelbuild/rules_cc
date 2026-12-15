@@ -64,5 +64,5 @@ def cc_analysis_test(name, with_features = None, test_features = [], with_action
     analysis_test(
         name = name,
         config_settings = config_settings,
-        **kwargs
+        **kwargs,
     )
