@@ -21,16 +21,16 @@ load(
     "wrapped_cc_lib",
 )
 
+licenses(["notice"])
+
+package(default_visibility = ["//tests/builtins_bzl/cc/cc_shared_library/test:__subpackages__"])
+
 LINKABLE_MORE_THAN_ONCE = "LINKABLE_MORE_THAN_ONCE"
 
 NO_BUILD_TAGS = [
     "manual",
     "nobuilder",
 ]
-
-licenses(["notice"])
-
-package(default_visibility = ["//tests/builtins_bzl/cc/cc_shared_library/test:__subpackages__"])
 
 py_test(
     name = "python_test",
