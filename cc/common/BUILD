@@ -39,6 +39,7 @@ bzl_library(
         ":cc_info",
         ":cc_shared_library_hint_info",
         ":cc_shared_library_info",
+        ":cc_shared_library_propagate_info",
         ":debug_package_info",
         ":objc_info",
         ":semantics",
@@ -195,6 +196,12 @@ bzl_library(
     srcs = ["cc_shared_library_hint_info.bzl"],
     visibility = ["//visibility:public"],
     deps = [":cc_common"],
+)
+
+bzl_library(
+    name = "cc_shared_library_propagate_info",
+    srcs = ["cc_shared_library_propagate_info.bzl"],
+    visibility = ["//visibility:public"],
 )
 
 bzl_library(
