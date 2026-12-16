@@ -450,6 +450,89 @@ def _test_cc_shared_library_generated_def_file_shared_lib_name_with_subdir(name,
         **kwargs
     )
 
+def _cc_shared_library_indirect_dynamic_deps_test(name, impl, test_features = [], **kwargs):
+    # a_shared -> b_shared -> c_shared, parallel to a -> b -> c. b is exported
+    # by b_shared, so c is never reached from a and c_shared is only an
+    # indirect dynamic dependency of a_shared.
+    util.helper_target(
+        cc_library,
+        name = name + "/c",
+        srcs = ["c.cc"],
+    )
+    util.helper_target(
+        cc_shared_library,
+        name = name + "/c_shared",
+        deps = [name + "/c"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/b",
+        srcs = ["b.cc"],
+        deps = [name + "/c"],
+    )
+    util.helper_target(
+        cc_shared_library,
+        name = name + "/b_shared",
+        dynamic_deps = [name + "/c_shared"],
+        deps = [name + "/b"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/a",
+        srcs = ["a.cc"],
+        deps = [name + "/b"],
+    )
+    util.helper_target(
+        cc_shared_library,
+        name = name + "/a_shared",
+        dynamic_deps = [name + "/b_shared"],
+        deps = [name + "/a"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = impl,
+        target = name + "/a_shared",
+        test_features = [
+            FEATURE_NAMES.supports_pic,
+            FEATURE_NAMES.supports_dynamic_linker,
+        ] + test_features,
+        **kwargs
+    )
+
+def _test_cc_shared_library_does_not_link_indirect_dynamic_deps(name, **kwargs):
+    _cc_shared_library_indirect_dynamic_deps_test(
+        name,
+        impl = _test_cc_shared_library_does_not_link_indirect_dynamic_deps_impl,
+        **kwargs
+    )
+
+def _test_cc_shared_library_does_not_link_indirect_dynamic_deps_impl(env, target):
+    # On Unix, symbols a_shared uses from c_shared are resolved at load time,
+    # where c_shared is loaded as a dependency of b_shared.
+    link_action = env.expect.that_target(target).action_named("CppLink")
+    link_action.inputs().contains_predicate(matching.file_basename_equals("libb_shared.so"))
+    link_action.inputs().not_contains_predicate(matching.file_basename_contains("c_shared"))
+
+def _test_cc_shared_library_links_indirect_dynamic_deps_on_windows(name, **kwargs):
+    _cc_shared_library_indirect_dynamic_deps_test(
+        name,
+        impl = _test_cc_shared_library_links_indirect_dynamic_deps_on_windows_impl,
+        test_features = [
+            FEATURE_NAMES.copy_dynamic_libraries_to_binary,
+            FEATURE_NAMES.targets_windows,
+        ],
+        **kwargs
+    )
+
+def _test_cc_shared_library_links_indirect_dynamic_deps_on_windows_impl(env, target):
+    # A DLL has to resolve all of its symbols at link time, so a_shared also
+    # links c_shared, whose symbols it can use through b's headers.
+    link_action = env.expect.that_target(target).action_named("CppLink")
+    link_action.inputs().contains_at_least_predicates([
+        matching.file_basename_equals("libb_shared.so"),
+        matching.file_basename_equals("libc_shared.so"),
+    ])
+
 def _test_duplicate_linkopts(name, **kwargs):
     util.helper_target(
         cc_library,
@@ -2509,6 +2592,8 @@ def cc_binary_configured_target_tests(name):
             _test_cc_shared_library_generated_def_file_msvc_dll_pattern,
             _test_cc_shared_library_generated_def_file_shared_lib_name,
             _test_cc_shared_library_generated_def_file_shared_lib_name_with_subdir,
+            _test_cc_shared_library_does_not_link_indirect_dynamic_deps,
+            _test_cc_shared_library_links_indirect_dynamic_deps_on_windows,
             _test_link_shared_reports_library_with_copied_dynamic_libraries,
             _test_linker_toolchain_feature,
             _test_link_staticness_binary_static_dynamic_mode_default,
