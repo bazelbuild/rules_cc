@@ -62,6 +62,12 @@ mock_runtime_library = rule(
 def _mock_dynamic_runtime_library_impl(ctx):
     lib_file = _declare_lib_file(ctx, extension = ".so")
     ctx.actions.write(output = lib_file, content = "mock shared library content")
+    files = [lib_file]
+    static_lib_file = None
+    if ctx.attr.static_library:
+        static_lib_file = _declare_lib_file(ctx)
+        ctx.actions.write(output = static_lib_file, content = "mock archive content")
+        files.append(static_lib_file)
     cc_toolchain = find_cc_toolchain(ctx)
     feature_configuration = cc_common.configure_features(
         ctx = ctx,
@@ -71,6 +77,7 @@ def _mock_dynamic_runtime_library_impl(ctx):
         actions = ctx.actions,
         feature_configuration = feature_configuration,
         cc_toolchain = cc_toolchain,
+        static_library = static_lib_file,
         dynamic_library = lib_file,
     )
     linker_input = cc_common.create_linker_input(
@@ -82,13 +89,17 @@ def _mock_dynamic_runtime_library_impl(ctx):
     )
     return [
         CcInfo(linking_context = linking_context),
-        DefaultInfo(files = depset([lib_file])),
+        DefaultInfo(files = depset(files)),
     ]
 
 mock_dynamic_runtime_library = rule(
     implementation = _mock_dynamic_runtime_library_impl,
-    doc = "A runtime library that is only available as a shared library.",
-    attrs = {},
+    doc = "A runtime library that is available as a shared library.",
+    attrs = {
+        "static_library": attr.bool(
+            doc = "Whether the same LibraryToLink also provides a static library.",
+        ),
+    },
     fragments = ["cpp"],
     toolchains = use_cc_toolchain(),
 )
