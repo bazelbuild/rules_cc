@@ -257,6 +257,9 @@ bzl_library(
         ":cc_test",
         ":objc_import",
         ":objc_library",
+        # Preserves transitive *_impl / cc_postmark / cc_debug_helper exports
+        # for legacy internal callers.
+        # "//cc/private/rules_impl:core_rules",  # copybara-comment-this-out-please
     ],
 )
 
@@ -391,8 +394,6 @@ bzl_library(
     srcs = ["objc_library.bzl"],
     deps = [
         # "//devtools/build_cleaner/skylark:build_defs_lib",  # copybara-comment-this-out-please
-        # "//cc/google:objc_library_no_transition_bzl",  # copybara-comment-this-out-please
-        # "//cc/google:objc_library_transition_allowlist_bzl",  # copybara-comment-this-out-please
         # "//cc/private/rules_impl:objc_library",  # copybara-comment-this-out-please
         # "//cc/private/rules_impl:objc_semantics",  # copybara-comment-this-out-please
         "@cc_compatibility_proxy//:proxy_bzl",  # copybara-uncomment-this-please
