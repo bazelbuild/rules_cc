@@ -504,12 +504,6 @@ cc_variable(
     type = types.option(types.file),
 )
 
-# Keep the original public label working for existing toolchains.
-alias(
-    name = "propellor_optimize_ld_path",
-    actual = ":propeller_optimize_ld_path",
-)
-
 cc_variable(
     name = "quote_include_paths",
     actions = ["//cc/toolchains/actions:source_compile_actions"],
