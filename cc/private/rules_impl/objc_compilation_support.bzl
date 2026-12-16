@@ -157,7 +157,15 @@ def _compile(
         module_map,
         purpose,
         generate_module_map):
+    ctx = common_variables.ctx
+    toolchain = common_variables.toolchain
     objc_compilation_context = common_variables.objc_compilation_context
+
+    local_includes = []
+    if getattr(ctx.attr, "local_includes", []):
+        make_variables = cc_helper.get_toolchain_global_make_variables(toolchain, feature_configuration)
+        make_variables.update(cc_helper.get_cc_flags_make_variable(ctx, feature_configuration, toolchain))
+        local_includes = cc_helper.include_dirs(ctx, make_variables, attr = "local_includes")
 
     user_compile_flags = []
     user_compile_flags.extend(_get_compile_rule_copts(common_variables))
@@ -174,16 +182,16 @@ def _compile(
     compilation_contexts = (
         objc_compilation_context.cc_compilation_contexts +
         cc_helper.get_compilation_contexts_from_deps(
-            cc_helper.get_cc_runtimes(common_variables.ctx, True),
+            cc_helper.get_cc_runtimes(ctx, True),
         )
     )
-    runtimes_copts = cc_helper.get_cc_runtimes_copts(common_variables.ctx)
+    runtimes_copts = cc_helper.get_cc_runtimes_copts(ctx)
 
     return cc_common.compile(
-        actions = common_variables.ctx.actions,
+        actions = ctx.actions,
         feature_configuration = feature_configuration,
-        cc_toolchain = common_variables.toolchain,
-        name = common_variables.ctx.label.name,
+        cc_toolchain = toolchain,
+        name = ctx.label.name,
         srcs = srcs,
         public_hdrs = public_hdrs,
         private_hdrs = private_hdrs,
@@ -191,6 +199,7 @@ def _compile(
         defines = objc_compilation_context.defines,
         local_defines = common_variables.compilation_attributes.local_defines,
         includes = objc_compilation_context.includes,
+        local_includes = local_includes,
         system_includes = objc_compilation_context.system_includes,
         quote_includes = objc_compilation_context.quote_includes,
         compilation_contexts = compilation_contexts,

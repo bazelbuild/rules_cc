@@ -72,6 +72,14 @@ Each string, which must consist of a single Bourne shell token,
 is prepended with <code>-D</code> and added to the compile command line for this target,
 but not to its dependents. Unlike <code>defines</code>, the defines are only added to the
 compile command line for this target."""),
+        "local_includes": attr.string_list(doc = """
+List of <code>#include/#import</code> search paths added to the compile line
+for this target only.
+Subject to <a href="${link make-variables}">"Make variable"</a> substitution.
+Each path is relative to the package directory and covers both source and
+generated files. The paths are passed to the C++ toolchain, which typically
+expands them to <code>-I</code> flags.
+"""),
         "linkopts": attr.string_list(doc = "Extra flags to pass to the linker."),
         # How many rules use this in the depot?
         "stamp": attr.bool(),
@@ -139,8 +147,9 @@ actual client root.
 <p>
 Unlike <a href="${link objc_library.copts}">COPTS</a>, these flags are added for this rule
 and every rule that depends on it. (Note: not the rules it depends upon!) Be
-very careful, since this may have far-reaching effects.  When in doubt, add
-"-iquote" flags to <a href="${link objc_library.copts}">COPTS</a> instead.""",
+very careful, since this may have far-reaching effects. When the search path is
+only needed to compile this target, use
+<a href="${link objc_library.local_includes}"><code>local_includes</code></a>.""",
     ),
     "sdk_includes": attr.string_list(doc = """
 List of <code>#include/#import</code> search paths to add to this target
