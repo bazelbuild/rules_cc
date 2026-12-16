@@ -165,10 +165,10 @@ function gcov_coverage() {
           # Check the type of output: gcov 9 or later outputs compressed JSON
           # files, but earlier versions of gcov, and all versions of llvm-cov,
           # do not. These output textual information.
-          if stat --printf='' *.gcov.json.gz > /dev/null 2>&1; then
+          if stat -- *.gcov.json.gz > /dev/null 2>&1; then
               # Concatenating JSON documents does not yield a valid document, so they are moved individually
               mv -- *.gcov.json.gz "$(dirname "$output_file")/$(dirname ${gcno_path})"
-          else
+          elif stat -- *.gcov > /dev/null 2>&1; then
               # Append all .gcov files in the current directory to the output file.
               cat -- *.gcov >> "$output_file"
               # Delete the .gcov files.
