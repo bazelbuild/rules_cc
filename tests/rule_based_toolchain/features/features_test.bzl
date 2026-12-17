@@ -18,6 +18,7 @@ load(
     legacy_feature_set = "feature_set",
     legacy_flag_group = "flag_group",
     legacy_flag_set = "flag_set",
+    legacy_with_feature_set = "with_feature_set",
 )
 load(
     "//cc/toolchains:cc_toolchain_info.bzl",
@@ -162,7 +163,47 @@ def _feature_with_directory_test(env, targets):
     )
     c_compile.files().contains_at_least(_SUBDIR1_FILES)
 
+def _coverage_features_test(env, targets):
+    features = {
+        ft.name: convert_feature(ft)
+        for ft in targets.feature[FeatureSetInfo].features.to_list()
+    }
+    env.expect.that_collection(features.keys()).contains_exactly([
+        "coverage",
+        "coverage_enabled",
+        "coverage_instrumented",
+        "gcc_coverage_map_format",
+        "llvm_coverage_map_format",
+    ])
+    for ft in features.values():
+        env.expect.that_bool(ft.enabled).equals(False)
+        env.expect.that_collection(ft.implies).contains_exactly([])
+
+    gcc = features["gcc_coverage_map_format"]
+    llvm = features["llvm_coverage_map_format"]
+    env.expect.that_collection(gcc.provides).contains_exactly(llvm.provides)
+    env.expect.that_int(len(gcc.provides)).equals(1)
+    for ft, compile_flags, link_flags in [
+        (gcc, ["-fprofile-arcs", "-ftest-coverage"], ["--coverage"]),
+        (llvm, ["-fprofile-instr-generate", "-fcoverage-mapping"], ["-fprofile-instr-generate"]),
+    ]:
+        env.expect.that_collection(ft.requires).contains_exactly([legacy_feature_set(["coverage"])])
+        compile_set, link_set = ft.flag_sets
+        env.expect.that_collection(compile_set.actions).contains("c++-compile")
+        env.expect.that_collection(compile_set.with_features).contains_exactly([
+            legacy_with_feature_set(features = ["coverage_instrumented"]),
+            legacy_with_feature_set(not_features = ["coverage_enabled"]),
+        ])
+        env.expect.that_collection(compile_set.flag_groups).contains_exactly([legacy_flag_group(
+            flags = compile_flags,
+            expand_if_available = "gcov_gcno_file" if ft == gcc else None,
+        )])
+        env.expect.that_collection(link_set.actions).contains("c++-link-executable")
+        env.expect.that_collection(link_set.with_features).contains_exactly([])
+        env.expect.that_collection(link_set.flag_groups).contains_exactly([legacy_flag_group(flags = link_flags)])
+
 TARGETS = [
+    "//cc/toolchains/args/coverage:feature",
     ":args_with_dir",
     ":builtin_feature",
     ":c_compile_args",
@@ -183,6 +224,7 @@ TARGETS = [
 
 # @unsorted-dict-items
 TESTS = {
+    "coverage_features_test": _coverage_features_test,
     "sentinel_feature_test": _sentinel_feature_test,
     "simple_feature_test": _simple_feature_test,
     "feature_collects_requirements_test": _feature_collects_requirements_test,
