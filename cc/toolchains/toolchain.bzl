@@ -240,6 +240,7 @@ def cc_toolchain(
             name = group_name,
             config = config_name,
             actions = actions,
+            without_scanned_hdrs = group == "compiler_files_without_includes",
             visibility = ["//visibility:private"],
             **kwargs
         )

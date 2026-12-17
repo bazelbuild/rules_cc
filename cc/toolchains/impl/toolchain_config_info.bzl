@@ -128,19 +128,24 @@ def _validate_toolchain(self, fail = fail):
         _validate_args(args, known_features, fail = fail)
 
 def _collect_files_by_action_type(tool_map, features, args):
-    transitive_files = {
-        action_type: [tool.runfiles.files]
-        for action_type, tool in tool_map.items()
-    }
+    files = {}
+    mandatory_files = {}
+    for action_type, tool in tool_map.items():
+        files[action_type] = [tool.runfiles.files]
+        mandatory_files[action_type] = [getattr(tool, "mandatory_files", tool.runfiles.files)]
+
     for args_list in [args] + [ft.args for ft in features]:
         for action_type, action_args in get_args_by_action(args_list.args).items():
-            if action_type in transitive_files:
-                transitive_files[action_type].extend([a.files for a in action_args])
+            if action_type not in files:
+                continue
+            for arg in action_args:
+                files[action_type].append(arg.files)
+                mandatory_files[action_type].append(getattr(arg, "mandatory_files", arg.files))
 
-    return {
-        action_type: depset(transitive = files)
-        for action_type, files in transitive_files.items()
-    }
+    return (
+        {action: depset(transitive = inputs) for action, inputs in files.items()},
+        {action: depset(transitive = inputs) for action, inputs in mandatory_files.items()},
+    )
 
 def _collect_artifact_name_patterns(targets, fail):
     artifact_name_patterns = {}
@@ -206,7 +211,7 @@ def toolchain_config_info(label, known_features = [], enabled_features = [], arg
 
     args = collect_args_lists(args, label = label)
     tools = tool_map[ToolConfigInfo].configs
-    files = _collect_files_by_action_type(tools, features, args)
+    files, mandatory_files = _collect_files_by_action_type(tools, features, args)
     allowlist_include_directories = depset(
         transitive = [
             src.allowlist_include_directories
@@ -226,6 +231,7 @@ def toolchain_config_info(label, known_features = [], enabled_features = [], arg
         tool_map = tool_map[ToolConfigInfo],
         args = args,
         files = files,
+        mandatory_files = mandatory_files,
         allowlist_include_directories = allowlist_include_directories,
         allowlist_absolute_include_directories = allowlist_absolute_include_directories,
         artifact_name_patterns = _collect_artifact_name_patterns(artifact_name_patterns, fail),

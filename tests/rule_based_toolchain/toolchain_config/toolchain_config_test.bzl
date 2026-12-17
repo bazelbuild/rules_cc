@@ -204,6 +204,17 @@ def _toolchain_collects_files_test(env, targets):
     tc.files().get(targets.c_compile[ActionTypeInfo]).contains_exactly(_COLLECTED_C_COMPILE_FILES)
     tc.files().get(targets.cpp_compile[ActionTypeInfo]).contains_exactly(_COLLECTED_CPP_COMPILE_FILES)
 
+    mandatory = [
+        "tests/rule_based_toolchain/testdata/bin",
+        "tests/rule_based_toolchain/testdata/bin_wrapper",
+        "tests/rule_based_toolchain/testdata/file2",
+    ]
+    tc.mandatory_files().get(targets.cpp_compile[ActionTypeInfo]).contains_exactly(mandatory)
+    tc.mandatory_files().get(targets.c_compile[ActionTypeInfo]).contains_exactly(mandatory + [
+        "tests/rule_based_toolchain/testdata/file1",
+        "tests/rule_based_toolchain/testdata/subdir2/file_bar",
+    ])
+
     legacy = convert_toolchain(tc.actual)
     env.expect.that_collection(legacy.features).contains_exactly([
         legacy_feature(

@@ -156,6 +156,7 @@ _ArgsFactory = generate_factory(
     dict(
         actions = ProviderDepset(_ActionTypeFactory),
         env = _EnvInfoFactory.factory,
+        mandatory_files = _subjects.depset_file,
         files = _subjects.depset_file,
         # Use .factory so it's not inlined.
         nested = optional_subject(_NestedArgsFactory.factory),
@@ -206,6 +207,7 @@ _ToolFactory = generate_factory(
     dict(
         exe = _subjects.file,
         runfiles = runfiles_subject,
+        mandatory_files = _subjects.depset_file,
         execution_requirements = _subjects.collection,
         env = _subjects.dict,
         allowlist_include_directories = _FakeDirectoryDepset,
@@ -232,6 +234,7 @@ _ToolchainConfigFactory = generate_factory(
         tool_map = optional_subject(_ToolConfigFactory.factory),
         args = ProviderSequence(_ArgsFactory),
         files = dict_key_subject(_subjects.depset_file),
+        mandatory_files = dict_key_subject(_subjects.depset_file),
         allowlist_include_directories = _FakeDirectoryDepset,
         allowlist_absolute_include_directories = ProviderDepset(_subjects.str),
         artifact_name_patterns = [],
