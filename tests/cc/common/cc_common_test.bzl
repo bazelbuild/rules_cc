@@ -273,6 +273,313 @@ def _test_strip_include_prefix_error_not_under_prefix_impl(env, target):
         ),
     )
 
+def _merge_cc_infos_impl(ctx):
+    return [CcInfo(
+        compilation_context = cc_common.merge_compilation_contexts(
+            compilation_contexts = [dep[CcInfo].compilation_context for dep in ctx.attr.deps],
+        ),
+    )]
+
+_merge_cc_infos = rule(
+    implementation = _merge_cc_infos_impl,
+    attrs = {
+        "deps": attr.label_list(providers = [CcInfo]),
+    },
+)
+
+def _test_direct_virtual_includes_precede_transitive(name):
+    """Tests that direct deps' _virtual_includes precede transitive deps' _virtual_includes."""
+    util.helper_target(
+        cc_library,
+        name = name + "/indirect_provider",
+        hdrs = ["v1/foo.h"],
+        strip_include_prefix = "v1",
+        include_prefix = "mylib",
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/middle",
+        hdrs = ["middle.h"],
+        deps = [name + "/indirect_provider"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/direct_provider",
+        hdrs = ["v1/foo.h"],
+        strip_include_prefix = "v1",
+        include_prefix = "mylib",
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/consumer",
+        srcs = ["consumer.cc"],
+        deps = [
+            name + "/middle",
+            name + "/direct_provider",
+        ],
+    )
+
+    cc_analysis_test(
+        name = name,
+        impl = _test_direct_virtual_includes_precede_transitive_impl,
+        target = name + "/consumer",
+    )
+
+def _test_direct_virtual_includes_precede_transitive_impl(env, target):
+    base = target.label.name[:-len("/consumer")]
+    prefix = "_virtual_includes/{}/".format(base)
+    direct_suffix = prefix + "direct_provider"
+    indirect_suffix = prefix + "indirect_provider"
+
+    virtual_include_dirs = [
+        d
+        for d in target[CcInfo].compilation_context.includes.to_list()
+        if prefix in d
+    ]
+    env.expect.that_collection(virtual_include_dirs).has_size(2)
+    env.expect.that_bool(virtual_include_dirs[0].endswith(direct_suffix)).equals(True)
+    env.expect.that_bool(virtual_include_dirs[1].endswith(indirect_suffix)).equals(True)
+
+    files_to_compile = target[OutputGroupInfo].compilation_outputs.to_list()
+    env.expect.that_collection(files_to_compile).has_size(1)
+    compile_action = env.expect.that_target(target).action_generating(files_to_compile[0].short_path)
+    virtual_i_flags = [
+        arg
+        for arg in compile_action.actual.argv
+        if prefix in arg
+    ]
+    env.expect.that_collection(virtual_i_flags).has_size(2)
+    env.expect.that_bool(virtual_i_flags[0].endswith(direct_suffix)).equals(True)
+    env.expect.that_bool(virtual_i_flags[1].endswith(indirect_suffix)).equals(True)
+
+def _test_direct_system_virtual_includes_precede_transitive(name):
+    """Tests that direct deps' system_includes precede transitive deps' under system_include_paths."""
+    util.helper_target(
+        cc_library,
+        name = name + "/indirect_provider",
+        hdrs = ["v1/foo.h"],
+        strip_include_prefix = "v1",
+        include_prefix = "mylib",
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/middle",
+        hdrs = ["middle.h"],
+        deps = [name + "/indirect_provider"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/direct_provider",
+        hdrs = ["v1/foo.h"],
+        strip_include_prefix = "v1",
+        include_prefix = "mylib",
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/consumer",
+        srcs = ["consumer.cc"],
+        deps = [
+            name + "/middle",
+            name + "/direct_provider",
+        ],
+    )
+
+    cc_analysis_test(
+        name = name,
+        impl = _test_direct_system_virtual_includes_precede_transitive_impl,
+        target = name + "/consumer",
+        config_settings = {
+            "//command_line_option:features": ["system_include_paths"],
+        },
+    )
+
+def _test_direct_system_virtual_includes_precede_transitive_impl(env, target):
+    base = target.label.name[:-len("/consumer")]
+    prefix = "_virtual_includes/{}/".format(base)
+    direct_suffix = prefix + "direct_provider"
+    indirect_suffix = prefix + "indirect_provider"
+
+    virtual_system_dirs = [
+        d
+        for d in target[CcInfo].compilation_context.system_includes.to_list()
+        if prefix in d
+    ]
+    env.expect.that_collection(virtual_system_dirs).has_size(2)
+    env.expect.that_bool(virtual_system_dirs[0].endswith(direct_suffix)).equals(True)
+    env.expect.that_bool(virtual_system_dirs[1].endswith(indirect_suffix)).equals(True)
+
+def _test_direct_virtual_includes_preserve_regular_includes_and_exported_deps(name):
+    """Tests that regular includes keep DFS order while exported _virtual_includes precede indirect ones."""
+    util.helper_target(
+        cc_library,
+        name = name + "/transitive_regular",
+        hdrs = ["v1/foo.h"],
+        includes = ["v1"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/indirect_provider",
+        hdrs = ["v1/foo.h"],
+        strip_include_prefix = "v1",
+        include_prefix = "mylib",
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/middle",
+        hdrs = ["middle.h"],
+        deps = [
+            name + "/transitive_regular",
+            name + "/indirect_provider",
+        ],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/direct_regular",
+        hdrs = ["v2/bar.h"],
+        includes = ["v2"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/exported_provider",
+        hdrs = ["v1/foo.h"],
+        strip_include_prefix = "v1",
+        include_prefix = "mylib",
+    )
+    util.helper_target(
+        _merge_cc_infos,
+        name = name + "/merged_wrapper",
+        deps = [name + "/exported_provider"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/consumer",
+        srcs = ["consumer.cc"],
+        deps = [
+            name + "/middle",
+            name + "/direct_regular",
+            name + "/merged_wrapper",
+        ],
+    )
+
+    cc_analysis_test(
+        name = name,
+        impl = _test_direct_virtual_includes_preserve_regular_includes_and_exported_deps_impl,
+        target = name + "/consumer",
+    )
+
+def _test_direct_virtual_includes_preserve_regular_includes_and_exported_deps_impl(env, target):
+    base = target.label.name[:-len("/consumer")]
+    includes = target[CcInfo].compilation_context.includes.to_list()
+    transitive_regular_idx = -1
+    direct_regular_idx = -1
+    exported_virtual_idx = -1
+    indirect_virtual_idx = -1
+    for i, d in enumerate(includes):
+        if transitive_regular_idx == -1 and d.endswith("/v1"):
+            transitive_regular_idx = i
+        if direct_regular_idx == -1 and d.endswith("/v2"):
+            direct_regular_idx = i
+        if exported_virtual_idx == -1 and d.endswith("_virtual_includes/{}/exported_provider".format(base)):
+            exported_virtual_idx = i
+        if indirect_virtual_idx == -1 and d.endswith("_virtual_includes/{}/indirect_provider".format(base)):
+            indirect_virtual_idx = i
+
+    env.expect.that_bool(transitive_regular_idx >= 0).equals(True)
+    env.expect.that_bool(direct_regular_idx >= 0).equals(True)
+    env.expect.that_bool(exported_virtual_idx >= 0).equals(True)
+    env.expect.that_bool(indirect_virtual_idx >= 0).equals(True)
+
+    # Regular includes preserve original DFS order (transitive before later direct, and before virtuals).
+    env.expect.that_bool(transitive_regular_idx < exported_virtual_idx).equals(True)
+    env.expect.that_bool(transitive_regular_idx < direct_regular_idx).equals(True)
+
+    # Re-exported direct _virtual_includes precede indirect _virtual_includes.
+    env.expect.that_bool(exported_virtual_idx < indirect_virtual_idx).equals(True)
+
+def _test_direct_virtual_includes_never_move_behind_regular_includes(name):
+    util.helper_target(
+        cc_library,
+        name = name + "/direct_a_internal",
+        hdrs = ["v1/bar.h"],
+        includes = ["v1"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/direct_a",
+        hdrs = ["v1/foo.h"],
+        strip_include_prefix = "v1",
+        include_prefix = "mylib",
+        deps = [name + "/direct_a_internal"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/indirect_provider",
+        hdrs = ["v2/foo.h"],
+        strip_include_prefix = "v2",
+        include_prefix = "mylib",
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/middle",
+        hdrs = ["middle.h"],
+        deps = [
+            name + "/direct_a",
+            name + "/indirect_provider",
+        ],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/direct_b",
+        hdrs = ["v2/bar.h"],
+        strip_include_prefix = "v2",
+        include_prefix = "other",
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/consumer",
+        srcs = ["consumer.cc"],
+        deps = [
+            name + "/middle",
+            name + "/direct_b",
+            name + "/direct_a",
+        ],
+    )
+
+    cc_analysis_test(
+        name = name,
+        impl = _test_direct_virtual_includes_never_move_behind_regular_includes_impl,
+        target = name + "/consumer",
+    )
+
+def _test_direct_virtual_includes_never_move_behind_regular_includes_impl(env, target):
+    base = target.label.name[:-len("/consumer")]
+    includes = target[CcInfo].compilation_context.includes.to_list()
+    direct_a_idx = -1
+    direct_a_internal_idx = -1
+    direct_b_idx = -1
+    indirect_idx = -1
+    for i, d in enumerate(includes):
+        if direct_a_idx == -1 and d.endswith("_virtual_includes/{}/direct_a".format(base)):
+            direct_a_idx = i
+        if direct_a_internal_idx == -1 and d.endswith("/v1"):
+            direct_a_internal_idx = i
+        if direct_b_idx == -1 and d.endswith("_virtual_includes/{}/direct_b".format(base)):
+            direct_b_idx = i
+        if indirect_idx == -1 and d.endswith("_virtual_includes/{}/indirect_provider".format(base)):
+            indirect_idx = i
+
+    env.expect.that_bool(direct_a_idx >= 0).equals(True)
+    env.expect.that_bool(direct_a_internal_idx >= 0).equals(True)
+    env.expect.that_bool(direct_b_idx >= 0).equals(True)
+    env.expect.that_bool(indirect_idx >= 0).equals(True)
+
+    # An earlier direct _virtual_includes stays ahead of its own transitive regular includes.
+    env.expect.that_bool(direct_a_idx < direct_a_internal_idx).equals(True)
+
+    # Both direct _virtual_includes precede the indirect _virtual_includes.
+    env.expect.that_bool(direct_a_idx < indirect_idx).equals(True)
+    env.expect.that_bool(direct_b_idx < indirect_idx).equals(True)
+
 def _test_empty_library(name):
     util.helper_target(
         cc_library,
@@ -921,6 +1228,10 @@ def cc_common_tests(name):
             _test_strip_include_prefix_for_textual_headers_uses_system_include_paths,
             _test_strip_include_prefix_error_not_under_prefix,
             _test_create_compilation_context_headers_contain_direct_headers,
+            _test_direct_virtual_includes_precede_transitive,
+            _test_direct_system_virtual_includes_precede_transitive,
+            _test_direct_virtual_includes_preserve_regular_includes_and_exported_deps,
+            _test_direct_virtual_includes_never_move_behind_regular_includes,
         ])
     test_suite(
         name = name,
