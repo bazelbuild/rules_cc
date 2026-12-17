@@ -2,6 +2,7 @@
 
 load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/common:cc_info.bzl", "CcInfo")
+load("//cc/common:cc_shared_library_hint_info.bzl", "CcSharedLibraryHintInfo")
 
 CcRuntimesInfo = provider(
     doc = "Information about runtime libraries to link into c++ targets.",
@@ -80,4 +81,30 @@ def _mock_go_library_impl(ctx):
 mock_go_library = rule(
     implementation = _mock_go_library_impl,
     attrs = {},
+)
+
+def _mock_library_forwarder_impl(ctx):
+    cc_info = ctx.attr.dep[CcInfo]
+    owners = {
+        linker_input.owner: None
+        for linker_input in cc_info.linking_context.linker_inputs.to_list()
+    }
+    return [
+        cc_info,
+        CcSharedLibraryHintInfo(
+            attributes = [],
+            owners = owners.keys() or [ctx.label],
+        ),
+    ]
+
+mock_library_forwarder = rule(
+    implementation = _mock_library_forwarder_impl,
+    doc = """Forwards the CcInfo of a library, like rules_python's current_py_cc_libs.
+
+Its CcSharedLibraryHintInfo lists the owners of all the forwarded linker inputs,
+which include those of the C++ runtimes that the library carries.""",
+    attrs = {
+        "dep": attr.label(providers = [CcInfo]),
+    },
+    provides = [CcInfo, CcSharedLibraryHintInfo],
 )

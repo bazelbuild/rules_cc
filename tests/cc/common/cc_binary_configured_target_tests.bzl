@@ -11,6 +11,7 @@ load("//cc:cc_library.bzl", "cc_library")
 load("//cc:cc_shared_library.bzl", "cc_shared_library")
 load("//cc:cc_test.bzl", _actual_cc_test = "cc_test")
 load("//cc/common:cc_info.bzl", "CcInfo")
+load("//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 load("//tests/cc/testutil:cc_analysis_test.bzl", "MOCK_TOOLCHAINS", "cc_analysis_test")
 load("//tests/cc/testutil:cc_binary_target_subject.bzl", "cc_binary_target_subject")
 load("//tests/cc/testutil:cc_info_subject.bzl", "cc_info_subject")
@@ -19,6 +20,7 @@ load(
     "//tests/cc/testutil:mock_rules.bzl",
     "cc_runtimes_toolchain",
     "mock_go_library",
+    "mock_library_forwarder",
     "mock_runtime_library",
 )
 load("//tests/cc/testutil/toolchains:features.bzl", "FEATURE_NAMES")
@@ -1001,6 +1003,92 @@ def _test_cc_runtimes_added_to_libraries_impl(env, target):
         matching.file_basename_equals("libruntime.a"),
         matching.file_basename_equals("linkstamp.o"),
     ])
+
+def _test_cc_shared_library_runtimes_not_link_once(name, **kwargs):
+    # Tagging the runtime does not help, because it is reached through the
+    # forwarder below.
+    util.helper_target(
+        mock_runtime_library,
+        name = name + "/runtime",
+        tags = ["LINKABLE_MORE_THAN_ONCE"],
+    )
+    util.helper_target(
+        cc_runtimes_toolchain,
+        name = name + "/runtimes_toolchain",
+        runtimes = [name + "/runtime"],
+    )
+    native.toolchain(
+        name = name + "/cc_runtimes_toolchain",
+        toolchain = name + "/runtimes_toolchain",
+        toolchain_type = Label("@bazel_tools//tools/cpp:cc_runtimes_toolchain_type"),
+        tags = ["manual", "notap"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/headers",
+        hdrs = ["header.h"],
+    )
+
+    # The forwarder's CcSharedLibraryHintInfo lists the owners of all the
+    # linker inputs it forwards, including the runtime that the headers
+    # library carries. So the runtime is reached through the forwarder, which
+    # is not tagged LINKABLE_MORE_THAN_ONCE.
+    util.helper_target(
+        mock_library_forwarder,
+        name = name + "/forwarder",
+        dep = name + "/headers",
+    )
+    for lib in ["a", "b"]:
+        util.helper_target(
+            cc_library,
+            name = name + "/" + lib,
+            srcs = [lib + ".cc"],
+            deps = [name + "/forwarder"],
+        )
+    util.helper_target(
+        cc_shared_library,
+        name = name + "/a_shared",
+        deps = [name + "/a"],
+    )
+    util.helper_target(
+        cc_shared_library,
+        name = name + "/b_shared",
+        deps = [name + "/b"],
+        dynamic_deps = [name + "/a_shared"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_cc_shared_library_runtimes_not_link_once_impl,
+        target = name + "/b_shared",
+        test_features = [
+            FEATURE_NAMES.supports_pic,
+            FEATURE_NAMES.supports_dynamic_linker,
+        ],
+        config_settings = {
+            "//command_line_option:extra_toolchains": ",".join(
+                MOCK_TOOLCHAINS + [
+                    "//tests/cc/common:" + name + "/cc_runtimes_toolchain",
+                ],
+            ),
+        },
+        **kwargs
+    )
+
+def _test_cc_shared_library_runtimes_not_link_once_impl(env, target):
+    # Both shared libraries link the static runtime. If a_shared recorded it
+    # as linked once, analysis of b_shared would fail with "linked statically
+    # by different cc_shared_libraries but not exported".
+    link_action = env.expect.that_target(target).action_named("CppLink")
+    link_action.inputs().contains_predicate(
+        matching.file_basename_equals("libruntime.a"),
+    )
+
+    # Other libraries are still recorded as linked once.
+    link_once_static_libs = env.expect.that_collection(
+        target[CcSharedLibraryInfo].link_once_static_libs,
+    )
+    link_once_static_libs.contains_predicate(matching.str_endswith("/b"))
+    link_once_static_libs.not_contains_predicate(matching.str_endswith("/runtime"))
 
 # buildifier: disable=unused-variable
 def _test_runfiles_library_linkable_more_than_once(name, **kwargs):
@@ -2527,6 +2615,7 @@ def cc_binary_configured_target_tests(name):
             _test_linking_mode_features_true_off,
             _test_linking_mode_features_false_off,
             _test_cc_runtimes_added_to_libraries,
+            _test_cc_shared_library_runtimes_not_link_once,
             _test_runfiles_library_linkable_more_than_once,  # copybara-uncomment-this-please
         ])
 
