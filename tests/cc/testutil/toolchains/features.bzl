@@ -49,6 +49,7 @@ FEATURE_NAMES = struct(
     generate_linkmap = feature_names.GENERATE_LINKMAP,
     generate_pdb_file = feature_names.GENERATE_PDB_FILE,
     generate_submodules = feature_names.GENERATE_SUBMODULES,
+    has_configured_linker_path = feature_names.HAS_CONFIGURED_LINKER_PATH,
     header_module_codegen = feature_names.HEADER_MODULE_CODEGEN,
     header_module_compile = "header_module_compile",
     header_modules = feature_names.HEADER_MODULES,

@@ -13,6 +13,7 @@ load(":cc_link_action_test.bzl", "cc_link_action_tests")
 load(":cc_linkstamp_compile_test.bzl", "cc_linkstamp_compile_tests")
 load(":cc_objc_library_configured_target_tests.bzl", "cc_objc_library_configured_target_tests")
 load(":cc_output_groups_test.bzl", "cc_output_groups_tests")
+load(":cc_shared_library_interface_test.bzl", "cc_shared_library_interface_tests")
 load(":cc_toolchain_include_directories_test.bzl", "cc_toolchain_include_directories_tests")
 load(":compile_build_variables_tests.bzl", "compile_build_variables_tests")
 load(":cpp_modules_test.bzl", "cpp_modules_tests")
@@ -33,6 +34,8 @@ cc_import_configured_target_tests(name = "cc_import_configured_target_tests")
 cc_library_configured_target_tests(name = "cc_library_configured_target_tests")
 
 cc_objc_library_configured_target_tests(name = "cc_objc_library_configured_target_tests")
+
+cc_shared_library_interface_tests(name = "cc_shared_library_interface_tests")
 
 cpp_modules_tests(name = "cpp_modules_tests")
 
