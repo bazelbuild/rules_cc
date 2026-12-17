@@ -451,10 +451,15 @@ def _generate_def_file(ctx, def_parser, object_files, dll_name, cc_toolchain, fe
         argv.add(object_file.path)
 
     executable = def_parser
+
+    # def_parser is built for the execution platform of the default exec group
+    # when it comes from the _def_parser attribute.
+    toolchain = None
     inputs = object_files
     env = {}
     execution_requirements = {}
     if use_toolchain_action:
+        toolchain = CC_TOOLCHAIN_TYPE
         executable = cc_common.get_tool_for_action(
             feature_configuration = feature_configuration,
             action_name = ACTION_NAMES.generate_def_file,
@@ -479,7 +484,7 @@ def _generate_def_file(ctx, def_parser, object_files, dll_name, cc_toolchain, fe
     ctx.actions.run(
         mnemonic = "DefParser",
         executable = executable,
-        toolchain = None,
+        toolchain = toolchain,
         arguments = [args, argv],
         env = env,
         execution_requirements = execution_requirements,
