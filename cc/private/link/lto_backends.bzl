@@ -31,7 +31,7 @@ step process:
 """
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
-load("//cc/common:cc_helper_internal.bzl", "should_create_per_object_debug_info")
+load("//cc/common:cc_helper_internal.bzl", "check_bazel_runs_actions_with_cc_toolchain", "should_create_per_object_debug_info")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
 load("//cc/private/rules_impl:native_cc_common.bzl", _cc_common_internal = "native_cc_common")
@@ -62,7 +62,8 @@ def create_lto_backends(
         static_libraries_to_link,
         allow_lto_indexing,
         include_link_static_in_lto_indexing,
-        prefer_pic_libs):
+        prefer_pic_libs,
+        exec_group = None):
     """Create the LTO backends for a link.
 
     Args:
@@ -79,6 +80,7 @@ def create_lto_backends(
       include_link_static_in_lto_indexing: (bool) Whether to include the static libraries in the
         LTO indexing.
       prefer_pic_libs: (bool) Whether to prefer PIC static libraries.
+      exec_group: (None|str) The exec group the caller asked the link actions to run in.
     Returns:
       (list[LtoBackendArtifactsInfo]) The LTO backends.
     """
@@ -158,6 +160,7 @@ def create_lto_backends(
                     build_variables = build_variables,
                     additional_inputs = additional_inputs,
                     argv = backend_user_compile_flags,
+                    exec_group = exec_group,
                 ))
             else:
                 if not shared_lto_backends:
@@ -188,6 +191,7 @@ def create_lto_backends(
             build_variables = build_variables,
             additional_inputs = additional_inputs,
             argv = backend_user_compile_flags,
+            exec_group = exec_group,
         ))
     return lto_outputs
 
@@ -207,7 +211,8 @@ def create_shared_non_lto_artifacts(
         feature_configuration,
         cc_toolchain,
         use_pic,
-        object_file_inputs):
+        object_file_inputs,
+        exec_group = None):
     """Create the shared non-LTO artifacts for a statically linked library.
 
     Args:
@@ -218,6 +223,7 @@ def create_shared_non_lto_artifacts(
       cc_toolchain: (CcToolchainInfo) The C++ toolchain.
       use_pic: (bool) Whether to use PIC.
       object_file_inputs: (depset[File]) The object file inputs.
+      exec_group: (None|str) The exec group the caller asked the link actions to run in.
     Returns:
       (dict[File, LtoBackendArtifactsInfo]) The shared non-LTO artifacts.
     """
@@ -255,6 +261,7 @@ def create_shared_non_lto_artifacts(
             build_variables = build_variables,
             additional_inputs = additional_inputs,
             argv = backend_user_compile_flags,
+            exec_group = exec_group,
         )
     return shared_non_lto_backends
 
@@ -306,7 +313,8 @@ def create_lto_backend_artifacts(
         should_create_per_object_debug_info,
         build_variables,
         additional_inputs,
-        argv):
+        argv,
+        exec_group = None):
     """Create an LTO backend.
 
     It uses the appropriate constructor depending on whether the associated
@@ -331,10 +339,17 @@ def create_lto_backend_artifacts(
       build_variables: (CcToolchainVariables) Toolchain variables to use for argument expansion.
       additional_inputs: list[File] Additional file inputs required for generated actions.
       argv: (list[str]) The command line arguments to pass to the LTO backend.
+      exec_group: (None|str) The exec group the caller asked the link actions to run in.
 
     Returns:
       An LtoBackendArtifactsInfo provider.
     """
+    check_bazel_runs_actions_with_cc_toolchain(
+        _cc_internal.actions2ctx_cheat(actions),
+        exec_group,
+        cc_toolchain,
+        "LTO backend actions",
+    )
 
     if not _cc_common_internal.action_is_enabled(feature_configuration = feature_configuration, action_name = "lto-backend"):
         fail("Thinlto build is requested, but the C++ toolchain doesn't define an action_config for 'lto-backend' action.")

@@ -14,7 +14,7 @@
 """Utility functions for C++ rules."""
 
 load("//cc:action_names.bzl", "ACTION_NAMES")
-load("//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
+load("//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/private:paths.bzl", "is_path_absolute")
 load("//cc/private:visibility.bzl", "PUBLIC_IF_NOT_GOOGLE")
@@ -1243,6 +1243,25 @@ def _has_target_constraints(ctx, constraints):
 def _should_create_test_dwp_for_statically_linked_test(is_test, linking_mode, cpp_config):
     return is_test and linking_mode != linker_mode.LINKING_DYNAMIC and cpp_config.build_test_dwp()
 
+def _exec_group_cc_toolchain(ctx, exec_group, cc_toolchain, feature_configuration, requested_features, unsupported_features):
+    """Returns the C++ toolchain resolved by `exec_group`, a feature configuration for it and the exec group.
+
+    Falls back to `cc_toolchain`, `feature_configuration` and no exec group if the rule doesn't
+    declare `exec_group`.
+    """
+    if exec_group not in ctx.exec_groups:
+        return cc_toolchain, feature_configuration, None
+    exec_group_cc_toolchain = find_cc_toolchain(ctx, exec_group = exec_group)
+    if exec_group_cc_toolchain == cc_toolchain:
+        return cc_toolchain, feature_configuration, exec_group
+    exec_group_feature_configuration = cc_common.configure_features(
+        ctx = ctx,
+        cc_toolchain = exec_group_cc_toolchain,
+        requested_features = requested_features,
+        unsupported_features = unsupported_features,
+    )
+    return exec_group_cc_toolchain, exec_group_feature_configuration, exec_group
+
 cc_helper = struct(
     rule_error = _rule_error,
     attribute_error = _attribute_error,
@@ -1280,6 +1299,7 @@ cc_helper = struct(
     get_linking_contexts_from_deps = _get_linking_contexts_from_deps,
     dll_hash_suffix = _dll_hash_suffix,
     linkopts = _linkopts,
+    exec_group_cc_toolchain = _exec_group_cc_toolchain,
     build_linking_context_from_libraries = _build_linking_context_from_libraries,
     collect_native_cc_libraries = _collect_native_cc_libraries,
     get_coverage_environment = _get_coverage_environment,

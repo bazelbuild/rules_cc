@@ -21,7 +21,7 @@ load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
 load("//cc/private:paths.bzl", "is_path_absolute")
-load("//cc/private:toolchain_types.bzl", _CC_RUNTIMES_TOOLCHAIN_TYPE = "CC_RUNTIMES_TOOLCHAIN_TYPE")
+load("//cc/private:toolchain_types.bzl", _CC_RUNTIMES_TOOLCHAIN_TYPE = "CC_RUNTIMES_TOOLCHAIN_TYPE", _CC_TOOLCHAIN_TYPE = "CC_TOOLCHAIN_TYPE")
 load("//cc/private:visibility.bzl", _CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES = "CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES", _PRIVATE_STARLARKIFICATION_ALLOWLIST = "PRIVATE_STARLARKIFICATION_ALLOWLIST", _check_private_api = "check_private_api", _wrap_with_check_private_api = "wrap_with_check_private_api")
 
 check_private_api = _check_private_api
@@ -110,6 +110,68 @@ def validate_variables_extension(variables_extension):
         else:
             fail("for variable extension key:" + key + ", got element of type " + type(value) + ", want string")
     return result
+
+def _resolved_cc_toolchain(toolchains):
+    if _CC_TOOLCHAIN_TYPE not in toolchains:
+        return None
+    toolchain_info = toolchains[_CC_TOOLCHAIN_TYPE]
+    if hasattr(toolchain_info, "cc_provider_in_toolchain"):
+        toolchain_info = getattr(toolchain_info, "cc", toolchain_info)
+    return toolchain_info
+
+def check_exec_group_resolved_cc_toolchain(ctx, exec_group, cc_toolchain):
+    """Fails unless `exec_group` resolved exactly `cc_toolchain`.
+
+    Actions that run the tools of a C++ toolchain have to run in an exec group that resolved that
+    toolchain for its execution platform.
+
+    Args:
+      ctx: The rule context.
+      exec_group: (str) The name of the exec group the actions run in.
+      cc_toolchain: (CcToolchainInfo) The C++ toolchain whose tools the actions run.
+    """
+    resolved = _resolved_cc_toolchain(ctx.exec_groups[exec_group].toolchains)
+    if resolved == None:
+        fail("exec group '%s' doesn't resolve a C++ toolchain" % exec_group)
+    if resolved == cc_toolchain:
+        return
+    if resolved._toolchain_label == cc_toolchain._toolchain_label:
+        mismatch = "for a different execution platform than the C++ toolchain passed alongside it"
+    else:
+        mismatch = "%s, but the C++ toolchain passed alongside it is %s" % (resolved._toolchain_label, cc_toolchain._toolchain_label)
+    fail(("exec group '{group}' resolved C++ toolchain {mismatch}. Pass the C++ toolchain of the " +
+          "exec group instead, for example find_cc_toolchain(ctx, exec_group = \"{group}\").").format(
+        group = exec_group,
+        mismatch = mismatch,
+    ))
+
+def check_bazel_runs_actions_with_cc_toolchain(ctx, exec_group, cc_toolchain, actions_description):
+    """Fails if Bazel would run some actions with a different C++ toolchain than the one in `exec_group`.
+
+    Bazel creates LTO backend and linkstamp compile actions in the exec group of the C++ toolchain
+    type, so they can't run in another exec group. They can still use the tools of `cc_toolchain`
+    if that exec group resolved the same C++ toolchain.
+
+    Args:
+      ctx: The rule context.
+      exec_group: (str|None) The name of the exec group the caller asked the actions to run in.
+      cc_toolchain: (CcToolchainInfo) The C++ toolchain resolved by `exec_group`.
+      actions_description: (str) The kind of actions, used in the error message.
+    """
+    if exec_group == None:
+        return
+    default_toolchain = _resolved_cc_toolchain(ctx.toolchains)
+    if default_toolchain != None and default_toolchain._toolchain_label == cc_toolchain._toolchain_label:
+        return
+    fail(("{actions} can't run in exec group '{group}', since Bazel runs them in the exec group of " +
+          "the C++ toolchain type. That exec group resolved C++ toolchain {default}, but exec group " +
+          "'{group}' resolved {toolchain}. Make both exec groups resolve the same C++ toolchain, for " +
+          "example with exec_group_compatible_with.").format(
+        actions = actions_description,
+        group = exec_group,
+        default = default_toolchain._toolchain_label if default_toolchain != None else "none",
+        toolchain = cc_toolchain._toolchain_label,
+    ))
 
 def get_fdo_build_stamp(cpp_configuration, fdo_context, feature_configuration):
     """Returns the FDO build stamp.

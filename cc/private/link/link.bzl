@@ -62,7 +62,8 @@ def link(
         main_output = None,
         use_shareable_artifact_factory = False,
         build_config = None,
-        emit_interface_shared_library = False):
+        emit_interface_shared_library = False,
+        exec_group = None):
     """Used for C++ transitive linking.
 
     In the most basic and most used case, the function creates an action for a single executable or
@@ -131,6 +132,10 @@ def link(
             parameter is set to True, an interface shared library will be generated during
             linking. On Windows the interface shared library will always be generated
             regardless of this parameter since it is a requirement for linking.
+        exec_group: (None|str) The exec group to run the link actions in. It has to resolve
+            `cc_toolchain`, for example via `find_cc_toolchain(ctx, exec_group = ...)`. LTO
+            backend and linkstamp compile actions can only use it if it resolved the same C++
+            toolchain as the exec group of the C++ toolchain type.
     Returns:
       (CcLinkingOutputs = {
         library_to_link: LibraryToLink,
@@ -192,4 +197,5 @@ def link(
         emit_interface_shared_libraries = dynamic_link_type == LINK_TARGET_TYPE.DYNAMIC_LIBRARY and
                                           (emit_interface_shared_library or
                                            feature_configuration.is_enabled(feature_names.TARGETS_WINDOWS)),
+        exec_group = exec_group,
     )
