@@ -269,14 +269,15 @@ def compile(
             private_hdrs_with_labels,
         )
     srcs_with_labels = _to_file_label_tuple_list(srcs, label)
-    _add_suitable_srcs_to_compilation_unit_sources(
+    compiled_gen_srcs = _add_suitable_srcs_to_compilation_unit_sources(
         compilation_unit_sources,
         srcs_with_labels,
         source_category,
     )
-    _add_suitable_srcs_to_module_interfaces_sources(
+    compiled_gen_srcs = _add_suitable_srcs_to_module_interfaces_sources(
         module_interfaces_sources,
         srcs_with_labels,
+        compiled_gen_srcs,
     )
     if module_interfaces_sources and not feature_configuration.is_enabled(feature_names.CPP_MODULES):
         fail("to use C++20 Modules, the feature {} must be enabled".format(feature_names.CPP_MODULES))
@@ -315,6 +316,10 @@ def compile(
         deps = compilation_contexts,
         implementation_deps = implementation_compilation_contexts,
         additional_cpp_module_maps = additional_module_maps,
+        compiled_gen_srcs = compiled_gen_srcs,
+        user_compile_flags = user_compile_flags,
+        cxx_flags = cxx_flags,
+        conly_flags = conly_flags,
     )
 
     if implementation_compilation_contexts and not implementation_deps_context:
@@ -436,6 +441,7 @@ def _add_suitable_srcs_to_compilation_unit_sources(
         srcs_with_labels,
         source_category):
     """Adds sources matching source_category and tree artifacts to compilation_unit_sources."""
+    compiled_gen_srcs = None
     for source, label in srcs_with_labels:
         if "." + source.extension in extensions.CC_HEADER:
             fail("Adding header as source: " + source.basename)
@@ -444,23 +450,36 @@ def _add_suitable_srcs_to_compilation_unit_sources(
         # precompiled files which should be forbidden in srcs of cc_library|binary and instead be
         # migrated to cc_import rules.
         if "." + source.extension in source_category or _cc_internal.is_tree_artifact(source):
+            if not source.is_source and not source.is_directory and source not in compilation_unit_sources:
+                if compiled_gen_srcs == None:
+                    compiled_gen_srcs = [source]
+                else:
+                    compiled_gen_srcs.append(source)
             compilation_unit_sources[source] = _CppSourceInfo(
                 label = label,
                 source = source,
                 type = CPP_SOURCE_TYPE_CLIF_INPUT_PROTO if "." + source.extension in extensions.CLIF_INPUT_PROTO else CPP_SOURCE_TYPE_SOURCE,
             )
+    return compiled_gen_srcs if compiled_gen_srcs != None else ()
 
 def _add_suitable_srcs_to_module_interfaces_sources(
         module_interfaces_sources,
-        srcs_with_labels):
+        srcs_with_labels,
+        compiled_gen_srcs = ()):
     """Adds C++20 module interfaces among srcs to module_interfaces_sources."""
+    gen_srcs = None
     for source, label in srcs_with_labels:
         if "." + source.extension in extensions.CPP_MODULE_INTERFACE:
+            if not source.is_source and not source.is_directory and source not in module_interfaces_sources:
+                if gen_srcs == None:
+                    gen_srcs = list(compiled_gen_srcs)
+                gen_srcs.append(source)
             module_interfaces_sources[source] = _CppSourceInfo(
                 label = label,
                 source = source,
                 type = CPP_SOURCE_TYPE_SOURCE,
             )
+    return gen_srcs if gen_srcs != None else compiled_gen_srcs
 
 def _to_file_list(list_of_files_or_tuples):
     """Converts a list that may contain File objects or tuples into  a list of File objects.
