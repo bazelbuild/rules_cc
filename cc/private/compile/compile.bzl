@@ -628,7 +628,7 @@ def _create_aggregate_ddi_action(
         arguments = [args],
         mnemonic = "CppAggregateDdi",
         progress_message = "Generating C++20 modules info %{output}",
-        toolchain = None,
+        toolchain = _starlark_cc_semantics.toolchain,
     )
 
 def _create_gen_modmap_action(
@@ -655,7 +655,7 @@ def _create_gen_modmap_action(
         mnemonic = "CppGenModmap",
         progress_message = "Generating C++20 modules modmap %{output}",
         execution_requirements = {"internal-inline-outputs": modmap_input_file.path},
-        toolchain = None,
+        toolchain = _starlark_cc_semantics.toolchain,
     )
 
 # buildifier: disable=unused-variable
