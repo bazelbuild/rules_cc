@@ -49,6 +49,28 @@ EOF
   "$binary" >> "$TEST_log" || fail "Binary failed"
 }
 
+function test_def_parser_from_cc_toolchain_runs_on_its_exec_platform() {
+  setup_cc_toolchain_on_second_exec_platform '"generate-def-file"' '"targets_windows"'
+  mkdir -p def_parser
+  cat > def_parser/BUILD <<'EOF'
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "lib",
+    srcs = ["lib.cc"],
+)
+EOF
+  echo "int f() { return 0; }" > def_parser/lib.cc
+  local -r flags=(
+    --extra_execution_platforms=//exec:a,//exec:b
+    --extra_toolchains=//exec:toolchain
+  )
+
+  # The default exec group would pick //exec:a, but the generate-def-file tool
+  # comes from the C++ toolchain, which only runs on //exec:b.
+  expect_execution_platform DefParser //def_parser:lib //exec:b "${flags[@]}"
+}
+
 function test_cc_static_library_path_mapping() {
   if is_windows; then
     return 0
