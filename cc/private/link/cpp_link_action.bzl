@@ -63,7 +63,8 @@ def link_action(
         # LTO:
         thinlto_param_file,
         all_lto_artifacts = [],
-        allow_lto_indexing = False):
+        allow_lto_indexing = False,
+        exec_group = None):
     """Creates a C++ linking action.
 
     The function collects all object files, maps them with LTO mapping when present.
@@ -106,6 +107,7 @@ def link_action(
         thinlto_param_file: (None|File) The input file created by LTO indexing action.
         all_lto_artifacts: (list[LtoBackendArtifacts]) LTO artifacts.
         allow_lto_indexing: (bool) Was LTO indexing done.
+        exec_group: (None|str) The exec group to run the actions in.
 
     Returns:
       (LegacyLinkerInput, LegacyLinkerInput) output library and interface output
@@ -168,6 +170,7 @@ def link_action(
                 cc_toolchain,
                 use_pic,
                 object_file_inputs,
+                exec_group = exec_group,
             ),
             must_keep_debug = False,
         )
@@ -237,6 +240,7 @@ def link_action(
         # LTO:
         lto_mapping = lto_mapping,
         allow_lto_indexing = allow_lto_indexing,
+        exec_group = exec_group,
     )
 
     return output_library, interface_output_library

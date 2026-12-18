@@ -44,6 +44,7 @@ def create_lto_artifacts_and_lto_indexing_action(
         # LTO:
         lto_compilation_context,
         variables_extensions,
+        exec_group = None,
         **link_action_args):
     """Creates the LTO indexing step, rather than the real link.
 
@@ -71,6 +72,7 @@ def create_lto_artifacts_and_lto_indexing_action(
         test_only_target: (bool) undocumented.
         lto_compilation_context:
         variables_extensions: (dict[str,?]) linking variables.
+        exec_group: (None|str) The exec group to run the actions in.
         **link_action_args: Arguments passed through to link action.
 
     Returns:
@@ -110,6 +112,7 @@ def create_lto_artifacts_and_lto_indexing_action(
         allow_lto_indexing,
         include_link_static_in_lto_indexing,
         prefer_pic_libs,
+        exec_group = exec_group,
     )
     if allow_lto_indexing:
         thinlto_param_file, thinlto_merged_object_file = _lto_indexing_action(
@@ -130,6 +133,7 @@ def create_lto_artifacts_and_lto_indexing_action(
             include_link_static_in_lto_indexing = include_link_static_in_lto_indexing,
             lto_output_root_prefix = lto_output_root_prefix,
             lto_obj_root_prefix = lto_obj_root_prefix,
+            exec_group = exec_group,
             **link_action_args
         )
     else:

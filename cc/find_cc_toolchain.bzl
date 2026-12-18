@@ -60,7 +60,7 @@ use_cc_toolchain = _use_cc_toolchain
 CC_TOOLCHAIN_TYPE = _CC_TOOLCHAIN_TYPE
 CC_TOOLCHAIN_ATTRS = _CC_TOOLCHAIN_ATTRS
 
-def find_cc_toolchain(ctx, *, mandatory = True):
+def find_cc_toolchain(ctx, *, mandatory = True, exec_group = None):
     """
 Returns the current `CcToolchainInfo`.
 
@@ -68,6 +68,11 @@ Returns the current `CcToolchainInfo`.
       ctx: The rule context for which to find a toolchain.
       mandatory: (bool) If this is set to False, this function will return None
         rather than fail if no toolchain is found.
+      exec_group: (str) The name of an exec group of the rule that requests the C++
+        toolchain type. If set, returns the C++ toolchain resolved by that exec group
+        rather than by the exec group of the C++ toolchain type. Actions that run its
+        tools have to run in that exec group, for example by passing it to
+        `cc_common.link`.
 
     Returns:
       A CcToolchainInfo or None if the c++ toolchain is declared as
@@ -76,9 +81,12 @@ Returns the current `CcToolchainInfo`.
 
     # Check the incompatible flag for toolchain resolution.
     if hasattr(cc_common, "is_cc_toolchain_resolution_enabled_do_not_use") and cc_common.is_cc_toolchain_resolution_enabled_do_not_use(ctx = ctx):
-        if not CC_TOOLCHAIN_TYPE in ctx.toolchains:
+        toolchains = ctx.exec_groups[exec_group].toolchains if exec_group else ctx.toolchains
+        if not CC_TOOLCHAIN_TYPE in toolchains:
+            if exec_group:
+                fail("In order to use find_cc_toolchain with exec_group = \"%s\", that exec group has to request the C++ toolchain type." % exec_group)
             fail("In order to use find_cc_toolchain, your rule has to depend on C++ toolchain. See find_cc_toolchain.bzl docs for details.")
-        toolchain_info = ctx.toolchains[CC_TOOLCHAIN_TYPE]
+        toolchain_info = toolchains[CC_TOOLCHAIN_TYPE]
         if hasattr(toolchain_info, "cc_provider_in_toolchain"):
             toolchain_info = getattr(toolchain_info, "cc", toolchain_info)
         if toolchain_info == None:
@@ -89,6 +97,9 @@ Returns the current `CcToolchainInfo`.
             fail("Unable to find a CC toolchain using toolchain resolution. Target: %s, Platform: %s, Exec platform: %s" %
                  (ctx.label, ctx.fragments.platform.platform, ctx.fragments.platform.host_platform))
         return toolchain_info
+
+    if exec_group:
+        fail("find_cc_toolchain with exec_group requires C++ toolchain resolution.")
 
     # Fall back to the legacy implicit attribute lookup.
     if hasattr(ctx.attr, "_cc_toolchain"):

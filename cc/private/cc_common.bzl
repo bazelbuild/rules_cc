@@ -89,7 +89,8 @@ def _link(
         main_output = None,
         use_shareable_artifact_factory = _UNBOUND,
         build_config = _UNBOUND,
-        emit_interface_shared_library = _UNBOUND):
+        emit_interface_shared_library = _UNBOUND,
+        exec_group = None):
     if output_type == "archive" or \
        use_test_only_flags != _UNBOUND or \
        never_link != _UNBOUND or \
@@ -150,6 +151,7 @@ def _link(
         use_shareable_artifact_factory = use_shareable_artifact_factory,
         build_config = build_config,
         emit_interface_shared_library = emit_interface_shared_library,
+        exec_group = exec_group,
     )
 
 def _get_tool_for_action(*, feature_configuration, action_name):
@@ -360,7 +362,8 @@ def _create_linking_context_from_compilation_outputs(
         variables_extension = {},
         stamp = _UNBOUND,
         linked_dll_name_suffix = _UNBOUND,
-        test_only_target = _UNBOUND):
+        test_only_target = _UNBOUND,
+        exec_group = None):
     if stamp != _UNBOUND or \
        linked_dll_name_suffix != _UNBOUND or \
        test_only_target != _UNBOUND:
@@ -390,6 +393,7 @@ def _create_linking_context_from_compilation_outputs(
         stamp = stamp,
         linked_dll_name_suffix = linked_dll_name_suffix,
         test_only_target = test_only_target,
+        exec_group = exec_group,
     )
 
 def _check_experimental_cc_shared_library():

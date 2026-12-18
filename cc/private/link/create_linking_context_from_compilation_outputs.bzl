@@ -43,7 +43,8 @@ def create_linking_context_from_compilation_outputs(
         # Private:
         stamp = 0,
         linked_dll_name_suffix = "",
-        test_only_target = False):
+        test_only_target = False,
+        exec_group = None):
     """
     Links a single library.
 
@@ -87,6 +88,10 @@ def create_linking_context_from_compilation_outputs(
         stamp: (bool) undocumented.
         linked_dll_name_suffix: (str) undocumented.
         test_only_target: (bool) undocumented.
+        exec_group: (None|str) The exec group to run the archiving and linking actions in. It has to resolve
+            `cc_toolchain`, for example via `find_cc_toolchain(ctx, exec_group = ...)`. LTO
+            backend and linkstamp compile actions can only use it if it resolved the same C++
+            toolchain as the exec group of the C++ toolchain type.
 
     Returns:
       (`CcLinkingContext`, `CcLinkingOutputs`) A pair.
@@ -119,6 +124,7 @@ def create_linking_context_from_compilation_outputs(
         alwayslink = alwayslink,
         test_only_target = test_only_target,
         linked_dll_name_suffix = linked_dll_name_suffix,
+        exec_group = exec_group,
     )
 
     linker_input = create_linker_input(

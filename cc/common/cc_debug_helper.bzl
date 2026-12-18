@@ -18,6 +18,7 @@ load("//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
 load("//cc/private:visibility.bzl", "PUBLIC_IF_NOT_GOOGLE")
 load(":cc_common.bzl", "cc_common")
 load(":cc_helper.bzl", "linker_mode")
+load(":cc_helper_internal.bzl", "check_exec_group_resolved_cc_toolchain")
 
 visibility(PUBLIC_IF_NOT_GOOGLE)
 
@@ -45,7 +46,8 @@ def create_debug_packager_actions(
         linking_mode: (str) See cc_helper.bzl%linker_mode
         use_pic: (bool)
         lto_artifacts: ([CcLtoBackendArtifacts])
-        dwp_exec_group: (str) the exec group to use for the final dwp action
+        dwp_exec_group: (None|str) the exec group to run the dwp actions in. It has to resolve
+            `cc_toolchain`.
     Returns:
         dwo_files: (depset) The dwo_files used to generate the dwp_output
     """
@@ -67,6 +69,9 @@ def create_debug_packager_actions(
     if len(dwo_files_list) == 0:
         ctx.actions.write(dwp_output, "", False)
         return dwo_files
+
+    if dwp_exec_group:
+        check_exec_group_resolved_cc_toolchain(ctx, dwp_exec_group, cc_toolchain)
 
     # We apply a hierarchical action structure to limit the maximum number of inputs to any
     # single action.
@@ -90,6 +95,7 @@ def create_debug_packager_actions(
         cc_toolchain._dwp_files,
         dwo_files_list,
         1,
+        dwp_exec_group,
     )
     packager["outputs"].append(dwp_output)
     packager["arguments"].add("-o", dwp_output)
@@ -152,7 +158,8 @@ def _create_intermediate_dwp_packagers(
         feature_configuration,
         dwp_files,
         dwo_files,
-        intermediate_dwp_count):
+        intermediate_dwp_count,
+        exec_group):
     intermediate_outputs = dwo_files
 
     # This long loop is a substitution for recursion, which is not currently supported in Starlark.
@@ -207,6 +214,7 @@ def _create_intermediate_dwp_packagers(
                     arguments = [packager["arguments"]],
                     inputs = packager["inputs"],
                     outputs = packager["outputs"],
+                    exec_group = exec_group,
                     env = packager["env"],
                     use_default_shell_env = True,
                 )
