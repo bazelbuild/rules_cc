@@ -493,7 +493,13 @@ cc_variable(
 )
 
 cc_variable(
-    name = "propellor_optimize_ld_path",
+    name = "propeller_optimize_cc_path",
+    actions = ["//cc/toolchains/actions:compile_actions"],
+    type = types.option(types.file),
+)
+
+cc_variable(
+    name = "propeller_optimize_ld_path",
     actions = ["//cc/toolchains/actions:link_actions"],
     type = types.option(types.file),
 )
@@ -680,7 +686,8 @@ cc_builtin_variables(
         ":per_object_debug_info_file",
         ":pic",
         ":preprocessor_defines",
-        ":propellor_optimize_ld_path",
+        ":propeller_optimize_cc_path",
+        ":propeller_optimize_ld_path",
         ":quote_include_paths",
         ":runtime_library_search_directories",
         ":runtime_solib_name",
