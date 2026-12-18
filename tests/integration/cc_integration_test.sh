@@ -2644,4 +2644,284 @@ EOF
   expect_log "registered"
 }
 
+function test_module_map_follows_compile_path_mapping() {
+  if is_windows; then
+    return 0
+  fi
+  type -P clang || return 0
+  type -P ar || return 0
+  local -r clang="$(type -P clang)"
+  local -r ar="$(type -P ar)"
+
+  # Module maps can only be path mapped where ctx.actions.write takes
+  # execution_requirements, so ask bazel_features as rules_cc does.
+  cat >> MODULE.bazel <<'EOF'
+bazel_dep(name = "bazel_features", version = "1.55.0")
+EOF
+  mkdir -p features
+  cat > features/BUILD <<'EOF'
+load("@bazel_features//:features.bzl", "bazel_features")
+
+filegroup(
+    name = "write_action_has_execution_requirements" if bazel_features.rules.write_action_has_execution_requirements else "unsupported",
+)
+EOF
+  bazel query //features:write_action_has_execution_requirements >& "$TEST_log" || return 0
+
+  mkdir -p toolchain gen lib app bad parsed parsed_bad
+  cat > toolchain/cc_toolchain_config.bzl <<EOF
+load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
+load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "action_config", "feature", "feature_set", "flag_group", "flag_set", "tool", "tool_path")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
+
+_LAYERING_CHECK_ACTIONS = [ACTION_NAMES.c_compile, ACTION_NAMES.cpp_compile, ACTION_NAMES.cpp_header_parsing]
+
+_COMPILE_ACTIONS = [
+    ACTION_NAMES.c_compile,
+    ACTION_NAMES.cpp_compile,
+    ACTION_NAMES.assemble,
+    ACTION_NAMES.preprocess_assemble,
+    ACTION_NAMES.objc_compile,
+    ACTION_NAMES.objcpp_compile,
+]
+
+def _impl(ctx):
+    execution_requirements = ["supports-path-mapping"] if ctx.attr.path_mapped else []
+    return cc_common.create_cc_toolchain_config_info(
+        ctx = ctx,
+        toolchain_identifier = ctx.label.name,
+        host_system_name = "local",
+        target_system_name = "local",
+        target_cpu = "k8",
+        target_libc = "unknown",
+        compiler = "clang",
+        abi_version = "unknown",
+        abi_libc_version = "unknown",
+        tool_paths = [
+            tool_path(name = "ar", path = "$ar"),
+            tool_path(name = "gcc", path = "$clang"),
+        ],
+        action_configs = [
+            action_config(
+                action_name = action_name,
+                enabled = True,
+                tools = [tool(path = "$clang", execution_requirements = execution_requirements)],
+            )
+            for action_name in _COMPILE_ACTIONS
+        ] + [
+            # Header parsing is never path mapped.
+            action_config(
+                action_name = ACTION_NAMES.cpp_header_parsing,
+                enabled = True,
+                tools = [tool(path = "$clang")],
+                flag_sets = [flag_set(flag_groups = [flag_group(flags = ["-xc++"])])],
+            ),
+        ],
+        features = ([feature(name = "parse_headers")] if ctx.attr.parse_headers else []) + [
+            feature(name = "module_maps", enabled = True),
+            feature(
+                name = "use_module_maps",
+                requires = [feature_set(features = ["module_maps"])],
+                flag_sets = [flag_set(
+                    actions = _LAYERING_CHECK_ACTIONS,
+                    flag_groups = [flag_group(flags = [
+                        "-fmodule-name=%{module_name}",
+                        "-fmodule-map-file=%{module_map_file}",
+                    ])],
+                )],
+            ),
+            feature(
+                name = "layering_check",
+                enabled = True,
+                implies = ["use_module_maps"],
+                flag_sets = [flag_set(
+                    actions = _LAYERING_CHECK_ACTIONS,
+                    flag_groups = [
+                        flag_group(flags = ["-fmodules-strict-decluse"]),
+                        flag_group(
+                            iterate_over = "dependent_module_map_files",
+                            flags = ["-fmodule-map-file=%{dependent_module_map_files}"],
+                        ),
+                    ],
+                )],
+            ),
+        ],
+    )
+
+cc_toolchain_config = rule(
+    implementation = _impl,
+    attrs = {
+        "parse_headers": attr.bool(),
+        "path_mapped": attr.bool(),
+    },
+    provides = [CcToolchainConfigInfo],
+    fragments = ["cpp"],
+)
+EOF
+  cat > toolchain/BUILD <<'EOF'
+load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
+load(":cc_toolchain_config.bzl", "cc_toolchain_config")
+
+filegroup(name = "empty")
+
+[
+    (
+        cc_toolchain_config(
+            name = name + "_config",
+            parse_headers = parse_headers,
+            path_mapped = path_mapped,
+        ),
+        cc_toolchain(
+            name = name + "_cc_toolchain",
+            all_files = ":empty",
+            ar_files = ":empty",
+            as_files = ":empty",
+            compiler_files = ":empty",
+            dwp_files = ":empty",
+            linker_files = ":empty",
+            module_map = "crosstool.cppmap",
+            objcopy_files = ":empty",
+            strip_files = ":empty",
+            supports_header_parsing = True,
+            toolchain_config = name + "_config",
+        ),
+        toolchain(
+            name = name,
+            toolchain = name + "_cc_toolchain",
+            toolchain_type = "@rules_cc//cc:toolchain_type",
+        ),
+    )
+    for name, path_mapped, parse_headers in [
+        ("path_mapped", True, False),
+        ("path_mapped_except_header_parsing", True, True),
+        ("unmapped", False, False),
+    ]
+]
+EOF
+  echo 'module "crosstool" {}' > toolchain/crosstool.cppmap
+  cat > gen/BUILD <<'EOF'
+genrule(
+    name = "gen",
+    outs = ["generated.h"],
+    cmd = "echo 'inline int value() { return 42; }' > $@",
+    visibility = ["//visibility:public"],
+)
+EOF
+  cat > lib/BUILD <<'EOF'
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "lib",
+    hdrs = ["//gen:generated.h"],
+    visibility = ["//visibility:public"],
+)
+EOF
+  cat > app/BUILD <<'EOF'
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "app",
+    srcs = ["app.cc"],
+    visibility = ["//visibility:public"],
+    deps = ["//lib"],
+)
+EOF
+  cat > app/app.cc <<'EOF'
+#include "gen/generated.h"
+int app() { return value(); }
+EOF
+  # //bad includes the header of //lib, which it only depends on through //app.
+  cat > bad/BUILD <<'EOF'
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "bad",
+    srcs = ["bad.cc"],
+    deps = ["//app"],
+)
+EOF
+  cat > bad/bad.cc <<'EOF'
+#include "gen/generated.h"
+int bad() { return value(); }
+EOF
+  # //parsed and //parsed_bad have only headers, so header parsing is their only compile.
+  cat > parsed/BUILD <<'EOF'
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "parsed",
+    hdrs = ["parsed.h"],
+    features = ["parse_headers"],
+    deps = ["//lib"],
+)
+EOF
+  cat > parsed/parsed.h <<'EOF'
+#include "gen/generated.h"
+inline int parsed() { return value(); }
+EOF
+  cat > parsed_bad/BUILD <<'EOF'
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "parsed_bad",
+    hdrs = ["parsed_bad.h"],
+    features = ["parse_headers"],
+    deps = ["//app"],
+)
+EOF
+  cat > parsed_bad/parsed_bad.h <<'EOF'
+#include "gen/generated.h"
+inline int parsed_bad() { return value(); }
+EOF
+
+  # Module maps must name the generated header by the path the compiles that
+  # read them see, whether or not those compiles are path mapped.
+  #
+  # Only the compiles of //app are built: the legacy archiver flags of this
+  # toolchain are GNU ar's, which the ar of macOS rejects.
+  for toolchain in unmapped path_mapped; do
+    for mode in fastbuild opt; do
+      bazel build //app \
+        --output_groups=compilation_outputs \
+        --compilation_mode="$mode" \
+        --extra_toolchains="//toolchain:$toolchain" \
+        --spawn_strategy=sandboxed \
+        --experimental_output_paths=strip \
+        >& "$TEST_log" || fail "Expected //app to build with $toolchain compiles in $mode"
+    done
+    bazel build //bad \
+      --extra_toolchains="//toolchain:$toolchain" \
+      --spawn_strategy=sandboxed \
+      --experimental_output_paths=strip \
+      >& "$TEST_log" && fail "Expected the layering check to reject //bad with $toolchain compiles"
+    expect_log "does not depend on a module exporting"
+  done
+
+  # The path mapped toolchain ran last, so its module maps are the ones in both
+  # output directories, and they are the same.
+  for module_map in lib/lib.cppmap app/app.cppmap; do
+    diff bazel-out/*-fastbuild/bin/"$module_map" bazel-out/*-opt/bin/"$module_map" \
+      >& "$TEST_log" || fail "Expected $module_map to be the same in every configuration"
+  done
+
+  # A target that enables parse_headers runs header parsing, which this
+  # toolchain does not path map, on the module maps of its dependencies. The
+  # toolchain can run unmapped header parsing, so none of its module maps are
+  # path mapped, even those of targets that do not enable parse_headers.
+  bazel build //parsed \
+    --extra_toolchains=//toolchain:path_mapped_except_header_parsing \
+    --spawn_strategy=sandboxed \
+    --experimental_output_paths=strip \
+    --process_headers_in_dependencies \
+    >& "$TEST_log" || fail "Expected //parsed to build with unmapped header parsing"
+  bazel build //parsed_bad \
+    --extra_toolchains=//toolchain:path_mapped_except_header_parsing \
+    --spawn_strategy=sandboxed \
+    --experimental_output_paths=strip \
+    --process_headers_in_dependencies \
+    >& "$TEST_log" && fail "Expected the layering check to reject //parsed_bad in header parsing"
+  expect_log "does not depend on a module exporting"
+}
+
 run_suite "cc_integration_test"
