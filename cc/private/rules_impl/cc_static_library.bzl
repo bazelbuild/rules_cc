@@ -15,7 +15,7 @@
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//cc:action_names.bzl", "ACTION_NAMES")
-load("//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/common:cc_helper.bzl", "artifact_category")
 load("//cc/common:cc_info.bzl", "CcInfo")
@@ -110,6 +110,7 @@ def _archive_objects(*, name, actions, cc_toolchain, feature_configuration, obje
         use_default_shell_env = True,
         mnemonic = "CppTransitiveArchive",
         progress_message = "Creating static library %{output}",
+        toolchain = CC_TOOLCHAIN_TYPE,
     )
 
     return static_library
@@ -155,6 +156,7 @@ def _validate_static_library(*, name, actions, cc_toolchain, feature_configurati
         use_default_shell_env = True,
         mnemonic = "ValidateStaticLibrary",
         progress_message = "Validating static library %{label}",
+        toolchain = CC_TOOLCHAIN_TYPE,
     )
 
     return validation_output
@@ -312,6 +314,7 @@ library, but their labels are collected in the file provided by the
 <code>linkdeps</code> output group.</p>
 """,
         ),
+        "_use_auto_exec_groups": attr.bool(default = True),
     },
     toolchains = use_cc_toolchain(),
     fragments = ["cpp"],
