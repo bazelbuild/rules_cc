@@ -310,6 +310,7 @@ following:
  )
 </code></pre>"""),
         "_def_parser": semantics.get_def_parser(),
+        "_use_auto_exec_groups": attr.bool(default = True),
         "_impl_delegate": attr.label(
             default = Label("//cc/private/rules_impl/wrappers:cc_shared_library_impl_wrapper"),
             cfg = "exec",
