@@ -360,7 +360,8 @@ def _filter_inputs(
         cc_toolchain,
         deps,
         transitive_exports,
-        link_once_static_libs_map):
+        link_once_static_libs_map,
+        cc_runtimes_deps):
     curr_link_once_static_libs_set = {}
 
     deps_root_tree_nodes = []
@@ -393,6 +394,17 @@ def _filter_inputs(
         deps_root_tree_nodes,
         can_be_linked_dynamically,
     )
+
+    # The C++ runtimes are linked into every cc_shared_library, so they must
+    # never be recorded as linked once. They can still be reached through a
+    # node that is not tagged LINKABLE_MORE_THAN_ONCE, e.g. a rule that
+    # forwards the CcInfo of a cc_library and lists all its owners in
+    # CcSharedLibraryHintInfo, which then include the runtimes.
+    for runtime_linking_context in cc_helper.get_linking_contexts_from_deps(cc_runtimes_deps):
+        for linker_input in runtime_linking_context.linker_inputs.to_list():
+            owner = str(linker_input.owner)
+            if owner in targets_to_be_linked_statically_map:
+                targets_to_be_linked_statically_map[owner] = True
 
     linker_inputs_to_be_linked_statically_map = {}
     for linker_input in dependency_linker_inputs:
@@ -650,6 +662,8 @@ def _cc_shared_library_impl(ctx):
 
     link_once_static_libs_map = _build_link_once_static_libs_map(merged_cc_shared_library_infos_list)
 
+    cc_runtimes_deps = cc_helper.get_cc_runtimes(ctx, True)
+
     (exports, linker_inputs, curr_link_once_static_libs_set, precompiled_only_dynamic_libraries) = _filter_inputs(
         ctx,
         feature_configuration,
@@ -657,11 +671,11 @@ def _cc_shared_library_impl(ctx):
         deps,
         exports_map,
         link_once_static_libs_map,
+        cc_runtimes_deps,
     )
 
     linking_context = _create_linker_context(linker_inputs)
 
-    cc_runtimes_deps = cc_helper.get_cc_runtimes(ctx, True)
     runtimes_linking_contexts = cc_helper.get_linking_contexts_from_deps(cc_runtimes_deps)
 
     user_link_flags = []
