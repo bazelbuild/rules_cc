@@ -40,6 +40,7 @@ feature_names = struct(
     HEADER_MODULE_CODEGEN = "header_module_codegen",
     HEADER_MODULES = "header_modules",
     LEGACY_WHOLE_ARCHIVE = "legacy_whole_archive",
+    LINK_AS_ARCHIVE = "link_as_archive",
     MEMPROF_OPTIMIZE = "memprof_optimize",
     MODULE_MAP_HOME_CWD = "module_map_home_cwd",
     MODULE_MAP_WITHOUT_EXTERN_MODULE = "module_map_without_extern_module",

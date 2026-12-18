@@ -328,6 +328,24 @@ targets.
 This feature should be off by default and turned on at the project /
 target level.
 
+### `link_as_archive`
+
+Requested on a `cc_library`. Static links of dependents pass the
+library's archive instead of its object files via
+`--start-lib`/`--end-lib`, which reduces the number of link inputs.
+Debug information (`.dwo` files) is unaffected.
+
+**This disables ThinLTO for the library**, along with features that
+require it, because an archive can only be linked as a single input if
+it contains native code. Other rules that request the feature while
+producing LTO bitcode fail at analysis time. Features that need LTO for
+the library itself, such as CFI, are not compatible; disable
+`link_as_archive` for those builds, e.g. with a `select()`.
+
+Set it on individual targets, not package-wide or on the command line.
+
+This feature should be off by default.
+
 ### LTO features
 
 Bazel / `rules_cc` have many special features for LTO behavior:

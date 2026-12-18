@@ -23,6 +23,7 @@ load("//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/common:semantics.bzl", "semantics")
 load("//cc/private:graph_node_info.bzl", "GraphNodeInfo")
+load("//cc/private/link:library_to_link.bzl", "with_link_as_archive")
 load(":function_providing_rule.bzl", "wrap_starlark_function")
 
 # TODO(#5200): Add export_define to library_to_link and cc_library
@@ -274,6 +275,10 @@ def _wrap_static_library_with_alwayslink(ctx, feature_configuration, cc_toolchai
             pic_lto_compilation_context = old_library_to_link._pic_lto_compilation_context,
             alwayslink = True,
         )
+
+        # Keep linking `link_as_archive` libraries via their archive (with --whole-archive).
+        if getattr(old_library_to_link, "_link_as_archive", False):
+            new_library_to_link = with_link_as_archive(new_library_to_link, True)
         new_libraries_to_link.append(new_library_to_link)
 
     return cc_common.create_linker_input(

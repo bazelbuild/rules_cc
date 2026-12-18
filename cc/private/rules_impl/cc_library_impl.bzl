@@ -32,11 +32,16 @@ def _cc_library_impl(ctx):
     cc_helper.report_invalid_options(cc_toolchain, ctx.fragments.cpp)
 
     features = ctx.features
+    unsupported_features = ctx.disabled_features
+    if feature_names.LINK_AS_ARCHIVE in features:
+        # Dependents link this library via its archive, which must contain native code: a bitcode
+        # archive cannot go through ThinLTO indexing. See docs/features.md#link_as_archive.
+        unsupported_features = unsupported_features + [feature_names.THIN_LTO]
     feature_configuration = cc_common.configure_features(
         ctx = ctx,
         cc_toolchain = cc_toolchain,
         requested_features = features,
-        unsupported_features = ctx.disabled_features,
+        unsupported_features = unsupported_features,
     )
 
     cc_helper.check_cpp_modules(ctx, feature_configuration)

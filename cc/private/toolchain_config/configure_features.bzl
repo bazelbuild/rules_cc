@@ -272,6 +272,11 @@ def configure_features(
 
     for feature in all_unsupported_features_set:
         if feature_configuration.is_enabled(feature):
+            if feature == feature_names.THIN_LTO and feature_names.LINK_AS_ARCHIVE in requested_features:
+                fail(("Feature '{}' requires disabling '{}', but a requested feature implies it. " +
+                      "Remove the feature that implies '{}' for this target, or do not request " +
+                      "'{}'. See docs/features.md#link_as_archive in rules_cc.")
+                    .format(feature_names.LINK_AS_ARCHIVE, feature, feature, feature_names.LINK_AS_ARCHIVE))
             fail(("The C++ toolchain '{}' unconditionally implies feature '{}', which is unsupported " +
                   "by this rule. This is most likely a misconfiguration in the C++ toolchain.")
                 .format(cc_toolchain._toolchain_label, feature))

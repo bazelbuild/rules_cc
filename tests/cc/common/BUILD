@@ -20,6 +20,7 @@ load(":debug_info_packaging_test.bzl", "debug_info_packaging_tests")
 load(":disallowed_copts_test.bzl", "disallowed_copts_tests")
 load(":find_cc_toolchain_test.bzl", "find_cc_toolchain_missing_provider_test", "find_cc_toolchain_toolchain_types_test")
 load(":lib_cc_configure_test.bzl", "lib_cc_configure_tests")
+load(":link_as_archive_tests.bzl", "link_as_archive_tests")
 load(":link_build_variables_test.bzl", "link_build_variables_tests")
 
 cc_binary_configured_target_tests(name = "cc_binary_configured_target_tests")
@@ -63,6 +64,8 @@ cc_link_action_tests(name = "cc_link_action_tests")
 cc_linkstamp_compile_tests(name = "cc_linkstamp_compile_tests")
 
 cc_binary_fdo_tests(name = "cc_binary_fdo_tests")
+
+link_as_archive_tests(name = "link_as_archive_tests")
 
 cc_toolchain_include_directories_tests(name = "cc_toolchain_include_directories_tests")
 
