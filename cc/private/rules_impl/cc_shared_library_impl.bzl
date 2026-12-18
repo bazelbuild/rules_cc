@@ -505,7 +505,12 @@ def _filter_inputs(
             message += dynamic_only_root + "\n"
         fail(message)
 
-    linker_inputs_count += _add_unused_dynamic_deps(ctx, unused_dynamic_linker_inputs, _add_linker_input_to_dict, topologically_sorted_labels, link_indirect_deps = False)
+    # As in cc_binary: unlike Unix, on Windows every dynamic dependency must be
+    # linked, even indirect ones that are dependencies of direct dynamic
+    # dependencies of this library, because a DLL has to resolve all of its
+    # symbols at link time.
+    link_indirect_deps = feature_configuration.is_enabled(feature_names.TARGETS_WINDOWS)
+    linker_inputs_count += _add_unused_dynamic_deps(ctx, unused_dynamic_linker_inputs, _add_linker_input_to_dict, topologically_sorted_labels, link_indirect_deps)
 
     linker_inputs = _sort_linker_inputs(
         topologically_sorted_labels,
