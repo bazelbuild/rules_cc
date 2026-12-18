@@ -218,7 +218,10 @@ alias(
 bzl_library(
     name = "build_settings",
     srcs = ["build_settings.bzl"],
-    deps = ["@bazel_skylib//rules:common_settings"],
+    deps = [
+        "@bazel_features//:features",
+        "@bazel_skylib//rules:common_settings",
+    ],
 )
 
 bool_flag(

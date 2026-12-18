@@ -14,13 +14,14 @@
 
 """List of Bazel's rules_cc build settings."""
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 
 _POSSIBLY_NATIVE_FLAGS = {
-    "incompatible_builtin_objc_strip_action": (lambda ctx: ctx.fragments.objc.builtin_objc_strip_action, "native"),
-    "incompatible_disallow_sdk_frameworks_attributes": (lambda ctx: ctx.fragments.objc.disallow_sdk_frameworks_attributes, "native"),
-    "incompatible_objc_alwayslink_by_default": (lambda ctx: ctx.fragments.objc.alwayslink_by_default, "native"),
-    "incompatible_strip_executable_safely": (lambda ctx: ctx.fragments.objc.strip_executable_safely, "native"),
+    "incompatible_builtin_objc_strip_action": (lambda ctx: ctx.fragments.objc.builtin_objc_strip_action, "starlark"),
+    "incompatible_disallow_sdk_frameworks_attributes": (lambda ctx: ctx.fragments.objc.disallow_sdk_frameworks_attributes, "starlark"),
+    "incompatible_objc_alwayslink_by_default": (lambda ctx: ctx.fragments.objc.alwayslink_by_default, "starlark"),
+    "incompatible_strip_executable_safely": (lambda ctx: ctx.fragments.objc.strip_executable_safely, "starlark"),
 }
 
 def _use_native_def(ctx, flag_name):
@@ -30,6 +31,11 @@ def _use_native_def(ctx, flag_name):
     # them means bazel expects consumers to read the Starlark flags.
     if not hasattr(ctx.fragments, "objc"):
         return False
+
+    # Bazel < 9.0 treats MODULE.bazel flag_alias() as a no-op, so keep reading the native fragment
+    # on older Bazel versions where CLI flags still populate ctx.fragments.objc.
+    if not bazel_features.cc.cc_common_is_in_rules_cc:
+        return True
 
     # Override to force the Starlark definition for testing/flipping flags one at a time.
     if _POSSIBLY_NATIVE_FLAGS[flag_name][1] == "starlark":
