@@ -154,7 +154,7 @@ def _cc_import_impl(ctx):
 
         linker_input = cc_common.create_linker_input(
             libraries = depset([library_to_link]),
-            user_link_flags = depset(link_flags),
+            user_link_flags = link_flags,
             owner = ctx.label,
         )
 

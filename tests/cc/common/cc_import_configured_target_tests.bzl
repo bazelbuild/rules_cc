@@ -151,6 +151,33 @@ def _test_static_library_impl(env, target):
         "{package}/libfoo.a",
     ])
 
+def _test_cc_import_preserves_duplicate_linkopts(name, **kwargs):
+    util.helper_target(
+        cc_import,
+        name = name + "/foo",
+        static_library = "libfoo.a",
+        linkopts = ["-framework", "CoreFoundation", "-framework", "Foundation"],
+    )
+    util.helper_target(
+        cc_binary,
+        name = name + "/bin",
+        deps = [name + "/foo"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _test_cc_import_preserves_duplicate_linkopts_impl,
+        target = name + "/bin",
+        **kwargs
+    )
+
+def _test_cc_import_preserves_duplicate_linkopts_impl(env, target):
+    link_action_subject.from_target(env, target).argv().contains_at_least([
+        "-framework",
+        "CoreFoundation",
+        "-framework",
+        "Foundation",
+    ]).in_order()
+
 def _test_shared_library(name, **kwargs):
     util.helper_target(
         cc_import,
@@ -518,6 +545,7 @@ def cc_import_configured_target_tests(name):
     ]
     if bazel_features.cc.cc_common_is_in_rules_cc:
         tests.extend([
+            _test_cc_import_preserves_duplicate_linkopts,
             _test_data_in_runfiles,
             _test_alwayslink_and_disable_whole_archive_error,
         ])
