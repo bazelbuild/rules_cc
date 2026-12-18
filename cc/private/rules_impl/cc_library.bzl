@@ -292,6 +292,13 @@ this library to be textually included by sources in dependent rules.
 <p>This is the location for declaring header files that cannot be compiled on their own;
  that is, they always need to be textually included by other source files to build valid
  code.</p>
+<p>This is also used to re-export self-contained headers whose canonical
+ <code>hdrs</code> declaration lives on a dependency (for example, from wrapper
+ targets). Keeping each header in <code>hdrs</code> on exactly one
+ <code>cc_library</code> avoids duplicate <code>parse_headers</code> actions and
+ duplicate header module definitions when <code>header_modules</code> is enabled,
+ while still allowing direct dependents to include the re-exported headers under
+ <code>layering_check</code>.</p>
 """,
         ),
         "deps": attr.label_list(
