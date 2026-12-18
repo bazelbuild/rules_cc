@@ -24,6 +24,12 @@ load("//cc/private/link:link_build_variables.bzl", "setup_common_linking_variabl
 load("//cc/private/link:target_types.bzl", "LINKING_MODE", "LINK_TARGET_TYPE", "USE_ARCHIVER", "USE_LINKER", "is_dynamic_library", "is_nodeps_dynamic_library")
 load("//cc/private/rules_impl:native_cc_common.bzl", _cc_common_internal = "native_cc_common")
 
+# Defer toolchain environment expansion until the path mapper for link_args is available.
+supports_mapped_link_env = hasattr(_cc_internal, "get_link_env")
+_get_link_env = (
+    _cc_internal.get_link_env if supports_mapped_link_env else _cc_common_internal.get_environment_variables
+)
+
 def finalize_link_action(
         actions,
         mnemonic,
@@ -378,7 +384,7 @@ def _create_action(
         **get_link_args_kwargs
     )
 
-    env = _cc_common_internal.get_environment_variables(
+    env = _get_link_env(
         feature_configuration = feature_configuration,
         action_name = action_name,
         variables = build_variables,
