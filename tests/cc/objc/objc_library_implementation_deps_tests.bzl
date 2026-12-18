@@ -16,6 +16,7 @@
 
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@rules_testing//lib:analysis_test.bzl", "test_suite")
+load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:util.bzl", "util")
 load("//cc:action_names.bzl", "ACTION_NAMES")
 load("//cc:objc_library.bzl", _actual_objc_library = "objc_library")
@@ -226,6 +227,55 @@ def _test_implementation_deps_mixed_cc_and_objc_info(name, **kwargs):
 def _test_implementation_deps_mixed_cc_and_objc_info_impl(env, target):
     env.expect.that_collection(_get_objc_compile_argv(env, target)).contains("-Istrict/inc")
 
+def _test_local_includes_with_implementation_deps(name, **kwargs):
+    util.helper_target(
+        _cc_info_only_provider,
+        name = name + "_impl_dep",
+    )
+    util.helper_target(
+        objc_library,
+        name = name + "_lib",
+        srcs = ["foo.m"],
+        non_arc_srcs = ["foo.mm"],
+        includes = ["public"],
+        local_includes = ["private"],
+        implementation_deps = [name + "_impl_dep"],
+    )
+    util.helper_target(
+        objc_library,
+        name = name + "_downstream",
+        srcs = ["foo.m"],
+        deps = [name + "_lib"],
+        local_includes = ["downstream_private"],
+    )
+    _objc_analysis_test(
+        name = name,
+        impl = _test_local_includes_with_implementation_deps_impl,
+        targets = {
+            "library": name + "_lib",
+            "downstream": name + "_downstream",
+        },
+        **kwargs
+    )
+
+def _test_local_includes_with_implementation_deps_impl(env, target):
+    package = env.ctx.label.package
+    local_path = package + "/private"
+    compile_actions = [a for a in target.library.actions if a.mnemonic == "ObjcCompile"]
+    env.expect.that_collection(compile_actions).has_size(2)
+    for action in compile_actions:
+        argv = env.expect.that_collection(action.argv)
+        argv.contains("-I" + local_path)
+        argv.contains_predicate(matching.str_endswith("/bin/" + local_path))
+
+    downstream_argv = env.expect.that_collection(_get_objc_compile_argv(env, target.downstream))
+    downstream_local_path = package + "/downstream_private"
+    downstream_argv.contains("-I" + downstream_local_path)
+    downstream_argv.contains_predicate(matching.str_endswith("/bin/" + downstream_local_path))
+    downstream_argv.contains("-I" + package + "/public")
+    downstream_argv.not_contains("-I" + local_path)
+    downstream_argv.not_contains_predicate(matching.str_endswith("/" + local_path))
+
 def _test_deps_strict_include_in_compile_action_not_transitive(name, **kwargs):
     util.helper_target(
         _objc_strict_include_provider,
@@ -268,6 +318,7 @@ def objc_library_implementation_deps_tests(name):
             _test_deps_before_implementation_deps_strict_include_order,
             _test_deps_and_implementation_deps_strict_include_deduplicated,
             _test_implementation_deps_mixed_cc_and_objc_info,
+            _test_local_includes_with_implementation_deps,
             _test_deps_strict_include_in_compile_action_not_transitive,
         ])
 
