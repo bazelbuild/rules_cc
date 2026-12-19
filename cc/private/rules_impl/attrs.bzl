@@ -39,11 +39,16 @@ code) or generated.
 the assembler. Preprocessed assembly files (.S) are preprocessed and are typically built
 using the C/C++ compiler.
 </p>
-<p>A <code>.h</code> file will not be compiled, but will be available for
-   inclusion by sources in this rule. Both <code>.cc</code> and
-   <code>.h</code> files can directly include headers listed in
-   these <code>srcs</code> or in the <code>hdrs</code> of this rule or any
-   rule listed in the <code>deps</code> argument.
+<p>A <code>.h</code> file will not be compiled directly into an object file,
+   but will be available for inclusion by sources in this rule. However,
+   headers in <code>srcs</code> may still be parsed or compiled when features
+   such as <code>parse_headers</code> or <code>header_modules</code> are
+   enabled. Headers that cannot be parsed or compiled on their own should use
+   the <code>.inc</code> extension or, for <code>cc_library</code>, be listed
+   in <code>textual_hdrs</code>. Both <code>.cc</code> and <code>.h</code>
+   files can directly include headers listed in these <code>srcs</code> or in
+   the <code>hdrs</code> of this rule or any rule listed in the
+   <code>deps</code> argument.
 </p>
 <p>All <code>#include</code>d files must be mentioned in the
    <code>hdrs</code> attribute of this or referenced <code>cc_library</code>

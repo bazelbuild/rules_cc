@@ -463,9 +463,7 @@ it's understood as a repository-relative path.
 
 <p>The prefix in the <code>include_prefix</code> attribute is added after this prefix is
 stripped.
-
-<p>This attribute is only legal under <code>third_party</code>.
-"""),
+""" + semantics.strip_include_prefix_extra_docs),
         "deps": attr.label_list(doc = """
 The list of other libraries that the target depends upon.
 See general comments about <code>deps</code>

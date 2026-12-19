@@ -349,9 +349,7 @@ it's understood as a repository-relative path.
 
 <p>The prefix in the <code>include_prefix</code> attribute is added after this prefix is
 stripped.
-
-<p>This attribute is only legal under <code>third_party</code>.
-"""),
+""" + semantics.strip_include_prefix_extra_docs),
         "include_prefix": attr.string(doc = """
 The prefix to add to the paths of the headers of this rule.
 
@@ -365,9 +363,7 @@ dependent rules would include it as <code>#include "mylib/bar.h"</code> instead 
 
 <p>The prefix in the <code>strip_include_prefix</code> attribute is removed before this
 prefix is added.
-
-<p>This attribute is only legal under <code>third_party</code>.
-"""),
+""" + semantics.include_prefix_extra_docs),
         "alwayslink": attr.bool(default = False, doc = """
 If 1, any binary that depends (directly or indirectly) on this C++
 library will link in all the object files for the files listed in
