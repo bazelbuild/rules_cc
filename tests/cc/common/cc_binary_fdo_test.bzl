@@ -55,6 +55,7 @@ def _test_fdo_profile_action_graph(name, **kwargs):
             "foo": name + "/foo",
             "foo_no_fdo": name + "/foo_no_fdo",
             "gen_profraw": name + "/gen_profraw",
+            "profile": name + "/profile",
             "compiler": select({
                 "@platforms//os:macos": "//tests/cc/testutil/toolchains:cc-compiler-macos-compiler",
                 "//conditions:default": "//tests/cc/testutil/toolchains:cc-compiler-k8-compiler",
@@ -73,6 +74,11 @@ def _test_fdo_profile_action_graph(name, **kwargs):
     )
 
 def _test_fdo_profile_action_graph_impl(env, targets):
+    if bazel_features.cc.cc_common_is_in_rules_cc:
+        env.expect.that_target(targets.profile).default_outputs().contains_exactly([
+            "{package}/{test_name}/profile.profraw",
+        ])
+
     # Verify the sequence of actions and inputs from the genrule producing the
     # raw profile to the final compile action.
     # Note that the {package} and {name} format strings are resolved for each

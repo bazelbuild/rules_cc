@@ -26,19 +26,25 @@ FdoProfileInfo = provider(
 )
 
 def _impl(ctx):
-    return FdoProfileInfo(
-        artifact = ctx.file.profile,
-        proto_profile_artifact = ctx.file.proto_profile,
-        memprof_artifact = ctx.file.memprof_profile,
-        changelist = ctx.attr.changelist,
-    )
+    return [
+        DefaultInfo(files = depset([ctx.file.profile])),
+        FdoProfileInfo(
+            artifact = ctx.file.profile,
+            proto_profile_artifact = ctx.file.proto_profile,
+            memprof_artifact = ctx.file.memprof_profile,
+            changelist = ctx.attr.changelist,
+        ),
+    ]
 
 fdo_profile = rule(
     implementation = _impl,
     doc = """
 
-<p>Represents an FDO profile that is in the workspace.
-Example:</p>
+<p>Represents an FDO profile that is in the workspace. Its sole default output
+is the file supplied in <code>profile</code>, before any toolchain conversion
+or indexing.</p>
+
+<p>Example:</p>
 
 <pre><code class="lang-starlark">
 fdo_profile(
