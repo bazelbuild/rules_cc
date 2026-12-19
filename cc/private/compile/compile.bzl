@@ -302,6 +302,7 @@ def compile(
         strip_include_prefix = strip_include_prefix,
         non_module_map_headers = [],
         cc_toolchain_compilation_context = None if cc_toolchain == None else cc_toolchain._cc_info.compilation_context,
+        module_map_execution_requirements = {} if cc_toolchain == None else cc_toolchain._module_map_execution_requirements,
         defines = defines,
         local_defines = local_defines,
         public_textual_headers = textual_hdrs_list,
