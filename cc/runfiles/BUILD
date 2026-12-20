@@ -25,6 +25,8 @@ cc_library(
     implementation_deps = [":runfiles_c_internal"],
     include_prefix = "rules_cc/cc/runfiles",
     strip_include_prefix = ".",
+    # Like `:runfiles`, which links this in, the library has no global state.
+    tags = ["LINKABLE_MORE_THAN_ONCE"],
     visibility = ["//visibility:public"],
 )
 
