@@ -16,6 +16,10 @@ If you compile `runfiles.cc` outside Bazel, also compile `runfiles_c.c` as C
 and link both objects. In a C++-only CMake project, call `enable_language(C)`
 before adding the C source. The Bazel target already links it.
 
+The layout of the C++ `Runfiles` class changed. Rebuild any prebuilt shared
+library or plugin that links its own copy of the C++ library and exports its
+symbols before loading it next to code built against this version.
+
 ## C++ library
 
 ```python
