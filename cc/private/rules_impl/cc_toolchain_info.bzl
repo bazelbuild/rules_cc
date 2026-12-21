@@ -15,6 +15,7 @@
 Definition of CcToolchainInfo provider.
 """
 
+load("//cc:action_names.bzl", "ACTION_NAMES")
 load("//cc/common:feature_names.bzl", "feature_names")
 
 visibility(["//cc/..."])
@@ -41,6 +42,55 @@ def _dynamic_runtime_lib(dynamic_runtime_lib):
         return depset()
 
     return dynamic_runtime_lib_func
+
+# The compile actions that rules_cc creates with a compilation context, so with the module maps of
+# the target and of its dependencies as inputs. Actions in the dict are only created when the
+# feature they are keyed under is enabled.
+_MODULE_MAP_READING_ACTIONS = [
+    ACTION_NAMES.assemble,
+    ACTION_NAMES.preprocess_assemble,
+    ACTION_NAMES.c_compile,
+    ACTION_NAMES.cpp_compile,
+    ACTION_NAMES.objc_compile,
+    ACTION_NAMES.objcpp_compile,
+    ACTION_NAMES.clif_match,
+]
+_MODULE_MAP_READING_ACTIONS_BY_FEATURE = {
+    feature_names.PARSE_HEADERS: [ACTION_NAMES.cpp_header_parsing],
+    feature_names.HEADER_MODULES: [ACTION_NAMES.cpp_module_compile],
+    feature_names.HEADER_MODULE_CODEGEN: [ACTION_NAMES.cpp_module_codegen],
+    feature_names.CPP_MODULES: [
+        ACTION_NAMES.cpp20_module_compile,
+        ACTION_NAMES.cpp20_module_codegen,
+        ACTION_NAMES.cpp_module_deps_scanning,
+    ],
+}
+
+def _module_map_execution_requirements(toolchain_config_info):
+    """Returns the execution requirements of the actions that write module maps.
+
+    A module map is read by the compiles of its target and of every target that depends on it,
+    each with its own features, and names headers by the paths those compiles see. A path mapped
+    module map names generated files by paths that only exist for path mapped compiles, and an
+    unmapped one by paths that only exist for unmapped compiles. So module maps are path mapped
+    only when every tool of every compile action of the toolchain that can read one is path
+    mapped, whichever features a target enables. A feature the toolchain does not declare can
+    never be enabled, so the actions it gates are left out.
+    """
+    declared_features = set([feature.name for feature in toolchain_config_info._features_DO_NOT_USE])
+    reading_actions = set(_MODULE_MAP_READING_ACTIONS)
+    for feature, action_names in _MODULE_MAP_READING_ACTIONS_BY_FEATURE.items():
+        if feature in declared_features:
+            reading_actions.update(action_names)
+    tools = [
+        tool
+        for action_config in toolchain_config_info._action_configs_DO_NOT_USE
+        if action_config.action_name in reading_actions
+        for tool in action_config.tools
+    ]
+    if tools and all(["supports-path-mapping" in tool.execution_requirements for tool in tools]):
+        return {"supports-path-mapping": ""}
+    return {}
 
 def _create_cc_toolchain_info(
         *,
@@ -144,6 +194,7 @@ def _create_cc_toolchain_info(
         _supports_param_files = supports_param_files,
         _default_features_and_action_configs = toolchain_config_info._default_features_and_action_configs,
         _toolchain_features = toolchain_features,
+        _module_map_execution_requirements = _module_map_execution_requirements(toolchain_config_info),
         _toolchain_label = toolchain_label,
         _cpp_configuration = cpp_configuration,
         _link_dynamic_library_tool = link_dynamic_library_tool,
@@ -242,6 +293,7 @@ CcToolchainInfo, _ = provider(
         "_supports_param_files": "INTERNAL API, DO NOT USE!",
         "_default_features_and_action_configs": "INTERNAL API, DO NOT USE!",
         "_toolchain_features": "INTERNAL API, DO NOT USE!",
+        "_module_map_execution_requirements": "INTERNAL API, DO NOT USE!",
         "_toolchain_label": "INTERNAL API, DO NOT USE!",
         "_cpp_configuration": "INTERNAL API, DO NOT USE!",
         "_link_dynamic_library_tool": "INTERNAL API, DO NOT USE!",

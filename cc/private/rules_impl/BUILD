@@ -135,7 +135,10 @@ alias(
 bzl_library(
     name = "cc_toolchain_info",
     srcs = ["cc_toolchain_info.bzl"],
-    deps = ["//cc/common:feature_names"],
+    deps = [
+        "//cc:action_names",
+        "//cc/common:feature_names",
+    ],
 )
 
 alias(
