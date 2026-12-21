@@ -482,6 +482,7 @@ def action_files_tests():
     if bazel_features.cc.supports_starlarkified_toolchains:
         tests.extend([
             ("link_target", _link_files_test_impl),
+            ("link_with_owner", _link_with_owner_files_test_impl),
             ("archive_target", _archive_files_test_impl),
         ])
     for target, impl in tests:
@@ -510,6 +511,10 @@ def _link_files_test_impl(env, target):
     backend.inputs().contains("tests/rule_based_toolchain/testdata/bin")
     backend.inputs().not_contains("tests/rule_based_toolchain/testdata/subdir3/file_baz")
 
+def _link_with_owner_files_test_impl(env, target):
+    link = env.expect.that_target(target).action_named("CppLink")
+    link.inputs().contains("tests/rule_based_toolchain/testdata/multiple2")
+
 def _archive_files_test_impl(env, target):
     library = env.expect.that_target(target)
     _check_enabled_args(library.action_named("CppTransitiveArchive"))
@@ -521,7 +526,7 @@ def _check_enabled_args(action):
     inputs = action.inputs()
     inputs.contains("tests/rule_based_toolchain/testdata/bin")
 
-    # file1 is shared by the enabled argument and the disabled feature.
+    # file1 is shared by the enabled argument and the optional feature.
     inputs.contains("tests/rule_based_toolchain/testdata/file1")
     inputs.not_contains("tests/rule_based_toolchain/testdata/file2")
     inputs.not_contains("tests/rule_based_toolchain/testdata/multiple1")

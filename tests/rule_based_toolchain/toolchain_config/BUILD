@@ -394,13 +394,16 @@ cc_args(
         "//tests/rule_based_toolchain/testdata:file1",
         "//tests/rule_based_toolchain/testdata:multiple2",
     ],
-    requires_any_of = ["simple_feature"],
+    requires_any_of = [
+        "simple_feature2",
+        "simple_feature",
+    ],
 )
 
 cc_feature(
-    name = "disabled_owner",
+    name = "optional_owner",
     args = ["feature_inputs"],
-    feature_name = "disabled_owner",
+    feature_name = "optional_owner",
 )
 
 cc_feature(
@@ -430,7 +433,7 @@ action_toolchain(
     known_features = [
         "simple_feature",
         "simple_feature2",
-        "disabled_owner",
+        "optional_owner",
     ],
     tags = ["manual"],
     tool_map = "action_tools",
@@ -452,6 +455,13 @@ util.helper_target(
     cc_binary,
     name = "link_target",
     srcs = ["source.c"],
+)
+
+util.helper_target(
+    cc_binary,
+    name = "link_with_owner",
+    srcs = ["source.c"],
+    features = ["optional_owner"],
 )
 
 util.helper_target(
