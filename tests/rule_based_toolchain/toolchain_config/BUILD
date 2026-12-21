@@ -20,7 +20,7 @@ load("//cc/toolchains/args:sysroot.bzl", "cc_sysroot")
 load("//cc/toolchains/impl:external_feature.bzl", "cc_external_feature")
 load("//cc/toolchains/impl:toolchain_config.bzl", "cc_legacy_file_group", "cc_toolchain_config")
 load("//tests/rule_based_toolchain:analysis_test_suite.bzl", "analysis_test_suite")
-load(":toolchain_config_test.bzl", "TARGETS", "TESTS", "action_files_tests", "strip_binary")
+load(":toolchain_config_test.bzl", "TARGETS", "TESTS", "action_files_tests", "action_toolchain", "strip_binary")
 
 util.helper_target(
     cc_feature_set,
@@ -408,13 +408,20 @@ cc_feature(
     feature_name = "supports_start_end_lib",
 )
 
-cc_toolchain(
+write_file(
+    name = "backend_support",
+    out = "backend.txt",
+    content = [],
+)
+
+action_toolchain(
     name = "action_toolchain",
     args = [
         "enabled_args",
         "disabled_args",
         "other_action",
     ],
+    compiler_files_without_includes = "backend_support",
     enabled_features = [
         "implies_simple_feature",
         "supports_start_end_lib",

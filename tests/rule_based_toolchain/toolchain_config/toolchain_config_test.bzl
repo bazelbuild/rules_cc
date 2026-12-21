@@ -33,6 +33,7 @@ load("//cc/common:cc_helper.bzl", "cc_helper")
 load("//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
 load("//cc/toolchains:cc_toolchain_info.bzl", "ActionTypeInfo", "ToolchainConfigInfo")
 load("//cc/toolchains:legacy_file_group.bzl", "LEGACY_FILE_GROUPS")
+load("//cc/toolchains:toolchain.bzl", "cc_toolchain")
 load("//cc/toolchains/impl:legacy_converter.bzl", "convert_toolchain")
 load("//cc/toolchains/impl:toolchain_config_info.bzl", _toolchain_config_info = "toolchain_config_info")
 load("//tests/rule_based_toolchain:helpers.bzl", "path_pattern")
@@ -440,6 +441,12 @@ TESTS = {
     "rules_based_cc_toolchain_generated_config_has_same_values_test": _rules_based_cc_toolchain_generated_config_has_same_values_test,
 }
 
+def action_toolchain(name, compiler_files_without_includes, **kwargs):
+    """Only Starlark toolchains accept compiler_files_without_includes here."""
+    if bazel_features.cc.supports_starlarkified_toolchains:
+        kwargs["compiler_files_without_includes"] = compiler_files_without_includes
+    cc_toolchain(name = name, **kwargs)
+
 def _strip_impl(ctx):
     # Call the downstream helper directly. Native cc_binary uses Bazel's own implementation.
     toolchain = find_cc_toolchain(ctx)
@@ -499,6 +506,8 @@ def _link_files_test_impl(env, target):
     _check_enabled_args(binary.action_named("CppLink"))
     backend = binary.action_named("CcLtoBackendCompile")
     _check_data_only_args(backend)
+    backend.inputs().contains("tests/rule_based_toolchain/toolchain_config/backend.txt")
+    backend.inputs().contains("tests/rule_based_toolchain/testdata/bin")
     backend.inputs().not_contains("tests/rule_based_toolchain/testdata/subdir3/file_baz")
 
 def _archive_files_test_impl(env, target):
