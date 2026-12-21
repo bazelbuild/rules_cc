@@ -323,139 +323,6 @@ static int rf_buf_join2(char** buf, size_t* cap, const rf_allocator* alloc,
 // @param new_len Length to truncate to.
 static void rf_buf_truncate(char* buf, size_t new_len) { buf[new_len] = '\0'; }
 
-// Body of rf_paths_from operating on caller-owned scratch buffers. On
-// success, ownership of each found buffer moves to *out_manifest /
-// *out_directory and the scratch pointer is set to NULL; the caller frees
-// whatever remains in *mf_buf / *dir_buf.
-//
-// @param argv0 `argv[0]`, or NULL/"" if unknown.
-// @param runfiles_manifest_file Candidate manifest path; may be NULL/"".
-// @param runfiles_dir Candidate directory; may be NULL/"".
-// @param alloc Allocator for the scratch buffers.
-// @param mf_buf In/out manifest scratch buffer.
-// @param mf_cap In/out capacity of *mf_buf.
-// @param dir_buf In/out directory scratch buffer.
-// @param dir_cap In/out capacity of *dir_buf.
-// @param out_manifest Receives the manifest path if found.
-// @param out_directory Receives the directory if found.
-// @return RF_OK if at least one output was set; RF_ERR_NOT_FOUND if neither
-//   was found; RF_ERR_ALLOC on allocation failure.
-static rf_status rf_paths_from_body(
-    const char* argv0, const char* runfiles_manifest_file,
-    const char* runfiles_dir, const rf_allocator* alloc, char** mf_buf,
-    size_t* mf_cap, char** dir_buf, size_t* dir_cap, char** out_manifest,
-    char** out_directory) {
-  const char* mf_in = runfiles_manifest_file ? runfiles_manifest_file : "";
-  const char* dir_in = runfiles_dir ? runfiles_dir : "";
-
-  if (!rf_buf_assign(mf_buf, mf_cap, alloc, mf_in)) return RF_ERR_ALLOC;
-  if (!rf_buf_assign(dir_buf, dir_cap, alloc, dir_in)) return RF_ERR_ALLOC;
-
-  int mf_valid = (*mf_buf)[0] && rf_is_readable_file(*mf_buf);
-  int dir_valid = (*dir_buf)[0] && rf_is_directory(*dir_buf);
-
-  if (argv0 && argv0[0] && !mf_valid && !dir_valid) {
-    // argv0.runfiles/MANIFEST + argv0.runfiles
-    if (!rf_buf_join2(mf_buf, mf_cap, alloc, argv0, kRunfilesSlashManifest))
-      return RF_ERR_ALLOC;
-    if (!rf_buf_join2(dir_buf, dir_cap, alloc, argv0, kRunfilesDir))
-      return RF_ERR_ALLOC;
-    mf_valid = rf_is_readable_file(*mf_buf);
-    dir_valid = rf_is_directory(*dir_buf);
-    if (!mf_valid) {
-      if (!rf_buf_join2(mf_buf, mf_cap, alloc, argv0, kRunfilesManifest))
-        return RF_ERR_ALLOC;
-      mf_valid = rf_is_readable_file(*mf_buf);
-    }
-  }
-
-  if (!mf_valid && !dir_valid) return RF_ERR_NOT_FOUND;
-
-  if (!mf_valid) {
-    // Try dir + "/MANIFEST" then dir + "_manifest".
-    if (!rf_buf_join2(mf_buf, mf_cap, alloc, *dir_buf, kSlashManifest))
-      return RF_ERR_ALLOC;
-    mf_valid = rf_is_readable_file(*mf_buf);
-    if (!mf_valid) {
-      if (!rf_buf_join2(mf_buf, mf_cap, alloc, *dir_buf, kUnderscoreManifest))
-        return RF_ERR_ALLOC;
-      mf_valid = rf_is_readable_file(*mf_buf);
-    }
-  }
-
-  if (!dir_valid) {
-    // Strip the 9-byte "_manifest" or "/MANIFEST" suffix.
-    size_t mf_len = strlen(*mf_buf);
-    const size_t kStripLen = 9;
-    const size_t kRunfilesManifestLen = sizeof(kRunfilesManifest) - 1;
-    const size_t kSlashManifestLen = sizeof(kSlashManifest) - 1;
-    int matches =
-        (mf_len >= kRunfilesManifestLen &&
-         strcmp(*mf_buf + mf_len - kRunfilesManifestLen, kRunfilesManifest) ==
-             0) ||
-        (mf_len >= kSlashManifestLen &&
-         strcmp(*mf_buf + mf_len - kSlashManifestLen, kSlashManifest) == 0);
-    if (matches) {
-      if (!rf_buf_grow(dir_buf, dir_cap, mf_len - kStripLen + 1, alloc))
-        return RF_ERR_ALLOC;
-      memcpy(*dir_buf, *mf_buf, mf_len - kStripLen);
-      rf_buf_truncate(*dir_buf, mf_len - kStripLen);
-      dir_valid = rf_is_directory(*dir_buf);
-    }
-  }
-
-  // Hand ownership of the valid buffers to the caller. The invalid
-  // one (and any buffer we allocated but didn't use) stays in
-  // *mf_buf / *dir_buf for the wrapper to free.
-  if (mf_valid) {
-    *out_manifest = *mf_buf;
-    *mf_buf = NULL;
-  }
-  if (dir_valid) {
-    *out_directory = *dir_buf;
-    *dir_buf = NULL;
-  }
-  return RF_OK;
-}
-
-// Locates the runfiles manifest and directory. Tries, in order: the given
-// paths; `<argv0>.runfiles/MANIFEST` with `<argv0>.runfiles`, then
-// `<argv0>.runfiles_manifest`; `<dir>/MANIFEST` and `<dir>_manifest` if only
-// the directory was found; the manifest path minus its `_manifest` or
-// `/MANIFEST` suffix if only the manifest was found.
-//
-// @param argv0 `argv[0]`, or NULL/"" if unknown.
-// @param runfiles_manifest_file Candidate manifest path; may be NULL/"".
-// @param runfiles_dir Candidate directory; may be NULL/"".
-// @param alloc Allocator for the outputs.
-// @param out_manifest Receives the manifest path, or NULL if not found.
-//   Freed by the caller with alloc.
-// @param out_directory Receives the directory, or NULL if not found.
-//   Freed by the caller with alloc.
-// @return RF_OK if at least one output was set; RF_ERR_NOT_FOUND if neither
-//   was found; RF_ERR_ALLOC on allocation failure. Both outputs are NULL
-//   unless RF_OK is returned.
-static rf_status rf_paths_from(const char* argv0,
-                               const char* runfiles_manifest_file,
-                               const char* runfiles_dir,
-                               const rf_allocator* alloc, char** out_manifest,
-                               char** out_directory) {
-  *out_manifest = NULL;
-  *out_directory = NULL;
-
-  char* mf_buf = NULL;
-  size_t mf_cap = 0;
-  char* dir_buf = NULL;
-  size_t dir_cap = 0;
-  rf_status status =
-      rf_paths_from_body(argv0, runfiles_manifest_file, runfiles_dir, alloc,
-                         &mf_buf, &mf_cap, &dir_buf, &dir_cap, out_manifest,
-                         out_directory);
-  rf_a_free(alloc, mf_buf);
-  rf_a_free(alloc, dir_buf);
-  return status;
-}
-
 // Reads one line, growing the buffer as needed. Only a trailing '\n' is
 // stripped; on Windows the stream's text mode already folds "\r\n" into
 // "\n".
@@ -965,50 +832,129 @@ static void rf_free_impl(rf_runfiles* rf) {
   rf_a_free(&a, rf);
 }
 
+// Locates the runfiles manifest and directory and stores them in the
+// handle. Tries, in order: the given paths; `<argv0>.runfiles/MANIFEST` with
+// `<argv0>.runfiles`, then `<argv0>.runfiles_manifest`; `<dir>/MANIFEST` and
+// `<dir>_manifest` if only the directory was found; the manifest path minus
+// its `_manifest` or `/MANIFEST` suffix if only the manifest was found.
+//
+// @param rf Handle being built. On RF_OK its manifest_file and directory
+//   each hold the path found, or NULL. On failure they may hold scratch
+//   data, which rf_free_impl releases.
+// @param argv0 `argv[0]`, or NULL/"" if unknown.
+// @param runfiles_manifest_file Candidate manifest path; may be NULL/"".
+// @param runfiles_dir Candidate directory; may be NULL/"".
+// @return RF_OK if at least one path was found; RF_ERR_NOT_FOUND if neither
+//   was; RF_ERR_ALLOC on allocation failure.
+static rf_status rf_paths_from(rf_runfiles* rf, const char* argv0,
+                               const char* runfiles_manifest_file,
+                               const char* runfiles_dir) {
+  const rf_allocator* alloc = &rf->alloc;
+  char** mf_buf = &rf->manifest_file;
+  char** dir_buf = &rf->directory;
+  size_t mf_cap = 0;
+  size_t dir_cap = 0;
+  const char* mf_in = runfiles_manifest_file ? runfiles_manifest_file : "";
+  const char* dir_in = runfiles_dir ? runfiles_dir : "";
+
+  if (!rf_buf_assign(mf_buf, &mf_cap, alloc, mf_in)) return RF_ERR_ALLOC;
+  if (!rf_buf_assign(dir_buf, &dir_cap, alloc, dir_in)) return RF_ERR_ALLOC;
+
+  int mf_valid = (*mf_buf)[0] && rf_is_readable_file(*mf_buf);
+  int dir_valid = (*dir_buf)[0] && rf_is_directory(*dir_buf);
+
+  if (argv0 && argv0[0] && !mf_valid && !dir_valid) {
+    // argv0.runfiles/MANIFEST + argv0.runfiles
+    if (!rf_buf_join2(mf_buf, &mf_cap, alloc, argv0, kRunfilesSlashManifest))
+      return RF_ERR_ALLOC;
+    if (!rf_buf_join2(dir_buf, &dir_cap, alloc, argv0, kRunfilesDir))
+      return RF_ERR_ALLOC;
+    mf_valid = rf_is_readable_file(*mf_buf);
+    dir_valid = rf_is_directory(*dir_buf);
+    if (!mf_valid) {
+      if (!rf_buf_join2(mf_buf, &mf_cap, alloc, argv0, kRunfilesManifest))
+        return RF_ERR_ALLOC;
+      mf_valid = rf_is_readable_file(*mf_buf);
+    }
+  }
+
+  if (!mf_valid && !dir_valid) return RF_ERR_NOT_FOUND;
+
+  if (!mf_valid) {
+    // Try dir + "/MANIFEST" then dir + "_manifest".
+    if (!rf_buf_join2(mf_buf, &mf_cap, alloc, *dir_buf, kSlashManifest))
+      return RF_ERR_ALLOC;
+    mf_valid = rf_is_readable_file(*mf_buf);
+    if (!mf_valid) {
+      if (!rf_buf_join2(mf_buf, &mf_cap, alloc, *dir_buf, kUnderscoreManifest))
+        return RF_ERR_ALLOC;
+      mf_valid = rf_is_readable_file(*mf_buf);
+    }
+  }
+
+  if (!dir_valid) {
+    // Strip the 9-byte "_manifest" or "/MANIFEST" suffix.
+    size_t mf_len = strlen(*mf_buf);
+    const size_t kStripLen = 9;
+    const size_t kRunfilesManifestLen = sizeof(kRunfilesManifest) - 1;
+    const size_t kSlashManifestLen = sizeof(kSlashManifest) - 1;
+    int matches =
+        (mf_len >= kRunfilesManifestLen &&
+         strcmp(*mf_buf + mf_len - kRunfilesManifestLen, kRunfilesManifest) ==
+             0) ||
+        (mf_len >= kSlashManifestLen &&
+         strcmp(*mf_buf + mf_len - kSlashManifestLen, kSlashManifest) == 0);
+    if (matches) {
+      if (!rf_buf_grow(dir_buf, &dir_cap, mf_len - kStripLen + 1, alloc))
+        return RF_ERR_ALLOC;
+      memcpy(*dir_buf, *mf_buf, mf_len - kStripLen);
+      rf_buf_truncate(*dir_buf, mf_len - kStripLen);
+      dir_valid = rf_is_directory(*dir_buf);
+    }
+  }
+
+  if (!mf_valid) {
+    rf_a_free(alloc, *mf_buf);
+    *mf_buf = NULL;
+  }
+  if (!dir_valid) {
+    rf_a_free(alloc, *dir_buf);
+    *dir_buf = NULL;
+  }
+  return RF_OK;
+}
+
 rf_runfiles* rf_create(const rf_allocator* alloc, const char* argv0,
                        const char* manifest, const char* dir,
                        const char* source_repo, char* err, size_t err_len) {
   if (!alloc) alloc = &g_libc_allocator;
   if (!argv0) argv0 = "";
 
-  char* resolved_manifest = NULL;
-  char* resolved_directory = NULL;
-  rf_status s = rf_paths_from(argv0, manifest, dir, alloc, &resolved_manifest,
-                              &resolved_directory);
-  if (s == RF_ERR_ALLOC) {
-    rf_set_err(err, err_len, "%s", kErrOutOfMemory);
-    return NULL;
-  }
-  if (s != RF_OK) {
-    rf_set_err(err, err_len, "ERROR: cannot find runfiles (argv0=\"%s\")",
-               argv0);
-    return NULL;
-  }
-
   rf_runfiles* rf = (rf_runfiles*)rf_a_malloc(alloc, sizeof(rf_runfiles));
   if (!rf) {
-    rf_a_free(alloc, resolved_manifest);
-    rf_a_free(alloc, resolved_directory);
     rf_set_err(err, err_len, "%s", kErrOutOfMemory);
     return NULL;
   }
   memset(rf, 0, sizeof(*rf));
   rf->alloc = *alloc;
 
-  // The handle takes ownership of the resolved paths. A path that was not
-  // found is stored as "" so that rf_env_var_value never returns NULL.
-  rf->manifest_file =
-      resolved_manifest ? resolved_manifest : rf_a_strdup(alloc, "");
-  rf->directory =
-      resolved_directory ? resolved_directory : rf_a_strdup(alloc, "");
-  rf->source_repository = rf_a_strdup(alloc, source_repo ? source_repo : "");
-  if (!rf->manifest_file || !rf->directory || !rf->source_repository) {
-    rf_set_err(err, err_len, "%s", kErrOutOfMemory);
+  rf_status s = rf_paths_from(rf, argv0, manifest, dir);
+  if (s == RF_OK) {
+    rf->source_repository = rf_a_strdup(alloc, source_repo ? source_repo : "");
+    if (!rf->source_repository) s = RF_ERR_ALLOC;
+  }
+  if (s != RF_OK) {
+    if (s == RF_ERR_ALLOC) {
+      rf_set_err(err, err_len, "%s", kErrOutOfMemory);
+    } else {
+      rf_set_err(err, err_len, "ERROR: cannot find runfiles (argv0=\"%s\")",
+                 argv0);
+    }
     rf_free_impl(rf);
     return NULL;
   }
 
-  if (rf->manifest_file[0]) {
+  if (rf->manifest_file) {
     s = rf_parse_manifest(rf, rf->manifest_file, err, err_len);
     if (s != RF_OK) {
       // RF_ERR_IO and RF_ERR_FORMAT have already written their message.
@@ -1216,5 +1162,6 @@ const char* rf_env_var_key(int index) {
 
 const char* rf_env_var_value(const rf_runfiles* rf, int index) {
   if (!rf || index < 0 || index >= RF_NUM_ENV_VARS) return NULL;
-  return (index == 0) ? rf->manifest_file : rf->directory;
+  const char* value = (index == 0) ? rf->manifest_file : rf->directory;
+  return value ? value : "";
 }
