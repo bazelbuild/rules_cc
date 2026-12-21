@@ -173,7 +173,6 @@ bzl_library(
     name = "toolchain_config_info",
     srcs = ["toolchain_config_info.bzl"],
     deps = [
-        ":args_utils",
         ":collect",
         "//cc/toolchains:cc_toolchain_info",
     ],

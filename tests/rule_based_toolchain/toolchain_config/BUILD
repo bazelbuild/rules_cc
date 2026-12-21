@@ -1,10 +1,12 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_testing//lib:util.bzl", "util")
+load("//cc:action_names.bzl", "ACTION_NAMES")
 load("//cc:cc_binary.bzl", "cc_binary")
 load("//cc:cc_static_library.bzl", "cc_static_library")
 load("//cc/private/toolchain:unix_cc_toolchain_config.bzl", unix_config = "cc_toolchain_config")  # buildifier: disable=bzl-visibility
 load("//cc/private/toolchain:windows_cc_toolchain_config.bzl", windows_config = "cc_toolchain_config")  # buildifier: disable=bzl-visibility
+load("//cc/toolchains:actions.bzl", "cc_action_type")
 load("//cc/toolchains:args.bzl", "cc_args")
 load("//cc/toolchains:feature.bzl", "cc_feature")
 load("//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
@@ -337,10 +339,15 @@ cc_tool_map(
     },
 )
 
+cc_action_type(
+    name = "other_link_label",
+    action_name = ACTION_NAMES.cpp_link_executable,
+)
+
 cc_args(
     name = "enabled_args",
     actions = [
-        "//cc/toolchains/actions:cpp_link_executable",
+        "other_link_label",
         "//cc/toolchains/actions:cpp_link_static_library",
     ],
     args = ["--enabled"],

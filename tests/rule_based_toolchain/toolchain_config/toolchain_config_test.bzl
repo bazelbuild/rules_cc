@@ -15,6 +15,7 @@
 
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test")
+load("@rules_testing//lib:truth.bzl", "matching")
 load(
     "//cc:cc_toolchain_config_lib.bzl",
     legacy_action_config = "action_config",
@@ -279,6 +280,23 @@ def _toolchain_collects_files_test(env, targets):
         ),
     ]).in_order()
 
+def _legacy_file_groups_test(env, targets):
+    tc = _expect_that_toolchain(
+        env,
+        tool_map = targets.action_tools,
+        args = [targets.enabled_args, targets.disabled_args, targets.other_action],
+        known_features = [targets.simple_feature, targets.simple_feature2],
+    ).ok()
+
+    # Legacy groups match the exact action label, even when flag expansion matches by name.
+    tc.files().get(targets.cpp_link_executable[ActionTypeInfo]).not_contains("tests/rule_based_toolchain/testdata/file1")
+
+    # File predicates preserve traversal order. The string-path subject sorts its inputs.
+    tc.files().get(targets.strip[ActionTypeInfo]).contains_at_least_predicates([
+        matching.file_basename_equals("file2"),
+        matching.file_basename_equals("multiple1"),
+    ]).in_order()
+
 def _thin_lto_index_actions_are_linker_files_test(env, _targets):
     env.expect.that_collection(LEGACY_FILE_GROUPS["linker_files"]).contains_at_least([
         Label("//cc/toolchains/actions:lto_index_for_dynamic_library"),
@@ -413,6 +431,20 @@ TESTS = {
 
 def action_files_tests():
     """Checks the toolchain files of actions built from the same feature configuration."""
+    analysis_test(
+        name = "legacy_file_groups_test",
+        impl = _legacy_file_groups_test,
+        targets = {
+            "action_tools": ":action_tools",
+            "cpp_link_executable": "//cc/toolchains/actions:cpp_link_executable",
+            "disabled_args": ":disabled_args",
+            "enabled_args": ":enabled_args",
+            "other_action": ":other_action",
+            "simple_feature": ":simple_feature",
+            "simple_feature2": ":simple_feature2",
+            "strip": "//cc/toolchains/actions:strip",
+        },
+    )
     if not bazel_features.cc.supports_starlarkified_toolchains:
         return
     for target, impl in [("link_target", _link_files_test_impl), ("archive_target", _archive_files_test_impl)]:
