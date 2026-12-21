@@ -16,6 +16,7 @@
 
 #include <cstdlib>
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +30,7 @@ namespace runfiles {
 
 using std::function;
 using std::pair;
+using std::shared_ptr;
 using std::string;
 using std::vector;
 
@@ -39,7 +41,7 @@ const size_t kErrorBufSize = 4096;
 
 // @param rf Handle whose paths to copy.
 // @return The key/value pairs reported by rf_env_var_key / rf_env_var_value.
-vector<pair<string, string> > BuildEnvVars(rf_runfiles* rf) {
+vector<pair<string, string> > BuildEnvVars(const rf_runfiles* rf) {
   int n = rf_env_vars_count();
   vector<pair<string, string> > out;
   out.reserve(static_cast<size_t>(n));
@@ -49,6 +51,22 @@ vector<pair<string, string> > BuildEnvVars(rf_runfiles* rf) {
     if (k && v) out.emplace_back(k, v);
   }
   return out;
+}
+
+// Takes ownership of the result of an rf_create* call, so that the handle is
+// freed if anything later throws.
+//
+// @param handle Handle from the C library, or nullptr if creation failed.
+// @param err Message the C library wrote when creation failed.
+// @param error Optional out-parameter that receives err on failure.
+// @return Owner of handle, or nullptr if creation failed.
+shared_ptr<rf_runfiles> Own(rf_runfiles* handle, const char* err,
+                            string* error) {
+  if (!handle) {
+    if (error) *error = err;
+    return nullptr;
+  }
+  return shared_ptr<rf_runfiles>(handle, &rf_free);
 }
 
 // (is_runfiles_manifest, is_runfiles_directory) passed through
@@ -76,12 +94,6 @@ int PredicateTrampolineIsDir(void* userdata, const char* path) {
 
 }  // namespace
 
-Runfiles::Runfiles(rf_runfiles* handle, string source_repository,
-                   vector<pair<string, string> > envvars)
-    : handle_(handle, &rf_free),
-      source_repository_(std::move(source_repository)),
-      envvars_(std::move(envvars)) {}
-
 Runfiles::~Runfiles() = default;
 
 Runfiles* Runfiles::Create(const string& argv0,
@@ -89,14 +101,15 @@ Runfiles* Runfiles::Create(const string& argv0,
                            const string& runfiles_dir,
                            const string& source_repository, string* error) {
   char err[kErrorBufSize] = {0};
-  rf_runfiles* handle = rf_create(
-      /*alloc=*/nullptr, argv0.c_str(), runfiles_manifest_file.c_str(),
-      runfiles_dir.c_str(), source_repository.c_str(), err, sizeof(err));
-  if (!handle) {
-    if (error) *error = err;
-    return nullptr;
-  }
-  return new Runfiles(handle, source_repository, BuildEnvVars(handle));
+  shared_ptr<rf_runfiles> handle = Own(
+      rf_create(/*alloc=*/nullptr, argv0.c_str(),
+                runfiles_manifest_file.c_str(), runfiles_dir.c_str(),
+                source_repository.c_str(), err, sizeof(err)),
+      err, error);
+  if (!handle) return nullptr;
+  vector<pair<string, string> > envvars = BuildEnvVars(handle.get());
+  return new Runfiles(std::move(handle), source_repository,
+                      std::move(envvars));
 }
 
 Runfiles* Runfiles::Create(const string& argv0,
@@ -108,14 +121,14 @@ Runfiles* Runfiles::Create(const string& argv0,
 Runfiles* Runfiles::Create(const string& argv0, const string& source_repository,
                            string* error) {
   char err[kErrorBufSize] = {0};
-  rf_runfiles* handle = rf_create_from_env(
-      /*alloc=*/nullptr, argv0.c_str(), source_repository.c_str(), err,
-      sizeof(err));
-  if (!handle) {
-    if (error) *error = err;
-    return nullptr;
-  }
-  return new Runfiles(handle, source_repository, BuildEnvVars(handle));
+  shared_ptr<rf_runfiles> handle = Own(
+      rf_create_from_env(/*alloc=*/nullptr, argv0.c_str(),
+                         source_repository.c_str(), err, sizeof(err)),
+      err, error);
+  if (!handle) return nullptr;
+  vector<pair<string, string> > envvars = BuildEnvVars(handle.get());
+  return new Runfiles(std::move(handle), source_repository,
+                      std::move(envvars));
 }
 
 Runfiles* Runfiles::Create(const string& argv0, string* error) {
@@ -125,13 +138,14 @@ Runfiles* Runfiles::Create(const string& argv0, string* error) {
 Runfiles* Runfiles::CreateForTest(const string& source_repository,
                                   string* error) {
   char err[kErrorBufSize] = {0};
-  rf_runfiles* handle = rf_create_for_test(
-      /*alloc=*/nullptr, source_repository.c_str(), err, sizeof(err));
-  if (!handle) {
-    if (error) *error = err;
-    return nullptr;
-  }
-  return new Runfiles(handle, source_repository, BuildEnvVars(handle));
+  shared_ptr<rf_runfiles> handle = Own(
+      rf_create_for_test(/*alloc=*/nullptr, source_repository.c_str(), err,
+                         sizeof(err)),
+      err, error);
+  if (!handle) return nullptr;
+  vector<pair<string, string> > envvars = BuildEnvVars(handle.get());
+  return new Runfiles(std::move(handle), source_repository,
+                      std::move(envvars));
 }
 
 Runfiles* Runfiles::CreateForTest(string* error) {

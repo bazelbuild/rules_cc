@@ -190,16 +190,8 @@ class Runfiles {
   }
 
  private:
-  /// Takes ownership of @p handle.
-  ///
-  /// @param handle Handle from the C library; freed with `rf_free`.
-  /// @param source_repository Default source repository.
-  /// @param envvars Value returned by #EnvVars.
-  Runfiles(rf_runfiles* handle, std::string source_repository,
-           std::vector<std::pair<std::string, std::string> > envvars);
-  /// Shares @p handle with another instance.
-  ///
-  /// @param handle Handle shared with the instance this one derives from.
+  /// @param handle Handle from the C library, possibly shared with the
+  ///   instance this one derives from.
   /// @param source_repository Default source repository.
   /// @param envvars Value returned by #EnvVars.
   Runfiles(std::shared_ptr<rf_runfiles> handle, std::string source_repository,
