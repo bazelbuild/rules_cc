@@ -122,10 +122,9 @@ int main(int argc, char** argv) {
 ```
 
 `SOURCE_REPOSITORY` is the canonical name of the repository containing the
-target, the same value C++ targets get as `BAZEL_CURRENT_REPOSITORY`. With
-Bazel 9 or newer, depending on the C library defines
-`BAZEL_CURRENT_REPOSITORY` as well and the `local_defines` line is not
-needed. Older Bazel versions only define it for the C++ library.
+target. If your project requires Bazel 9 or newer, you can pass
+`BAZEL_CURRENT_REPOSITORY` in place of `SOURCE_REPOSITORY` in the C call
+and omit the `local_defines` line.
 
 The three constructors mirror the C++ ones and look at the same inputs:
 
