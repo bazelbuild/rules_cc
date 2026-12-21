@@ -212,25 +212,6 @@ class Runfiles {
 /// Exposed only for `runfiles_test.cc`; may change without notice.
 namespace testing {
 
-/// Computes the runfiles manifest and directory paths using the given
-/// predicates in place of filesystem checks.
-///
-/// @param argv0 `argv[0]`, or `""` if unknown.
-/// @param runfiles_manifest_file Candidate manifest path; may be `""`.
-/// @param runfiles_dir Candidate directory; may be `""`.
-/// @param is_runfiles_manifest Returns whether a path is a readable
-///   manifest.
-/// @param is_runfiles_directory Returns whether a path is a directory.
-/// @param out_manifest Set to the manifest path found, or cleared.
-/// @param out_directory Set to the directory found, or cleared.
-/// @return `true` if at least one output was set.
-bool TestOnly_PathsFrom(
-    const std::string& argv0, std::string runfiles_manifest_file,
-    std::string runfiles_dir,
-    std::function<bool(const std::string&)> is_runfiles_manifest,
-    std::function<bool(const std::string&)> is_runfiles_directory,
-    std::string* out_manifest, std::string* out_directory);
-
 /// @param path Path to test.
 /// @return `true` if @p path is an absolute Unix or Windows path.
 bool TestOnly_IsAbsolute(const std::string& path);

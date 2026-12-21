@@ -31,8 +31,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rules_cc/cc/runfiles/runfiles_c_internal.h"
-
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -40,6 +38,17 @@
 #include <sys/types.h>
 #endif
 
+// Result of the internal helpers.
+typedef enum {
+  RF_OK = 0,
+  RF_ERR_IO = 1,        // Open or read failure.
+  RF_ERR_FORMAT = 2,    // Malformed line.
+  RF_ERR_ALLOC = 3,     // Allocation failure.
+  RF_ERR_CALLBACK = 4,  // An entry callback returned non-zero.
+  RF_ERR_NOT_FOUND = 5  // Neither a manifest nor a directory was found.
+} rf_status;
+
+#define RF_NUM_ENV_VARS 3
 #define RF_LINE_INITIAL 8192
 #define RF_MANIFEST_INITIAL_CAPACITY 256
 #define RF_REPO_MAP_INITIAL_CAPACITY 32
@@ -149,7 +158,9 @@ int rf_is_absolute(const char* path) {
   return 0;
 }
 
-int rf_is_readable_file(const char* path) {
+// @param path Filesystem path.
+// @return 1 if path can be opened for reading, else 0.
+static int rf_is_readable_file(const char* path) {
   FILE* f = fopen(path, "r");
   if (f) {
     fclose(f);
@@ -158,7 +169,9 @@ int rf_is_readable_file(const char* path) {
   return 0;
 }
 
-int rf_is_directory(const char* path) {
+// @param path Filesystem path.
+// @return 1 if path is a directory, else 0.
+static int rf_is_directory(const char* path) {
 #ifdef _WIN32
   DWORD attrs = GetFileAttributesA(path);
   return (attrs != INVALID_FILE_ATTRIBUTES) &&
@@ -169,9 +182,15 @@ int rf_is_directory(const char* path) {
 #endif
 }
 
-rf_status rf_getenv_alloc(const struct rf_allocator* alloc, const char* name,
-                          char** out) {
-  if (!alloc) alloc = &g_libc_allocator;
+// Reads an environment variable.
+//
+// @param alloc Allocator for the result.
+// @param name ASCII variable name.
+// @param out Receives a newly allocated copy of the value, freed by the
+//   caller with the matching allocator, or NULL if the variable is unset.
+// @return RF_OK, or RF_ERR_ALLOC if the copy could not be allocated.
+static rf_status rf_getenv_alloc(const rf_allocator* alloc, const char* name,
+                                 char** out) {
   *out = NULL;
 #ifdef _WIN32
   DWORD size = GetEnvironmentVariableA(name, NULL, 0);
@@ -194,7 +213,11 @@ rf_status rf_getenv_alloc(const struct rf_allocator* alloc, const char* name,
 #endif
 }
 
-int rf_path_is_rlocation_valid(const char* path) {
+// @param path Path to validate; may be NULL.
+// @return 1 if path is acceptable to rf_rlocation: non-empty, not
+//   starting with `../` or `./`, not containing `/..`, `/./` or `//`, and
+//   not ending in `/.`; else 0.
+static int rf_path_is_rlocation_valid(const char* path) {
   if (!path || !path[0]) return 0;
   size_t len = strlen(path);
   if (strncmp(path, "../", 3) == 0 || strncmp(path, "./", 2) == 0) return 0;
@@ -204,7 +227,15 @@ int rf_path_is_rlocation_valid(const char* path) {
   return 1;
 }
 
-size_t rf_unescape_into(const char* in, size_t in_len, char* out) {
+// Decodes manifest escapes: `\s` to space, `\n` to newline, `\b` to
+// backslash. Other sequences are copied unchanged.
+//
+// @param in Source bytes; need not be NUL-terminated.
+// @param in_len Number of bytes to read from in.
+// @param out Destination of at least `in_len + 1` bytes; NUL-terminated on
+//   return.
+// @return Number of bytes written, excluding the NUL.
+static size_t rf_unescape_into(const char* in, size_t in_len, char* out) {
   size_t j = 0;
   for (size_t i = 0; i < in_len; ++i) {
     if (in[i] == '\\' && i + 1 < in_len) {
@@ -302,13 +333,6 @@ static int rf_buf_join2(char** buf, size_t* cap, const rf_allocator* alloc,
 // @param new_len Length to truncate to.
 static void rf_buf_truncate(char* buf, size_t new_len) { buf[new_len] = '\0'; }
 
-#define RF_IS_FILE(path)                                           \
-  (is_readable_file ? is_readable_file(predicate_userdata, (path)) \
-                    : rf_is_readable_file(path))
-#define RF_IS_DIR(path)                                    \
-  (is_directory ? is_directory(predicate_userdata, (path)) \
-                : rf_is_directory(path))
-
 // Body of rf_paths_from operating on caller-owned scratch buffers. On
 // success, ownership of each found buffer moves to *out_manifest /
 // *out_directory and the scratch pointer is set to NULL; the caller frees
@@ -317,9 +341,6 @@ static void rf_buf_truncate(char* buf, size_t new_len) { buf[new_len] = '\0'; }
 // @param argv0 `argv[0]`, or NULL/"" if unknown.
 // @param runfiles_manifest_file Candidate manifest path; may be NULL/"".
 // @param runfiles_dir Candidate directory; may be NULL/"".
-// @param is_readable_file Manifest check, or NULL for rf_is_readable_file.
-// @param is_directory Directory check, or NULL for rf_is_directory.
-// @param predicate_userdata Passed to both predicates.
 // @param alloc Allocator for the scratch buffers.
 // @param mf_buf In/out manifest scratch buffer.
 // @param mf_cap In/out capacity of *mf_buf.
@@ -331,18 +352,17 @@ static void rf_buf_truncate(char* buf, size_t new_len) { buf[new_len] = '\0'; }
 //   was found; RF_ERR_ALLOC on allocation failure.
 static rf_status rf_paths_from_body(
     const char* argv0, const char* runfiles_manifest_file,
-    const char* runfiles_dir, rf_predicate is_readable_file,
-    rf_predicate is_directory, void* predicate_userdata,
-    const rf_allocator* alloc, char** mf_buf, size_t* mf_cap, char** dir_buf,
-    size_t* dir_cap, char** out_manifest, char** out_directory) {
+    const char* runfiles_dir, const rf_allocator* alloc, char** mf_buf,
+    size_t* mf_cap, char** dir_buf, size_t* dir_cap, char** out_manifest,
+    char** out_directory) {
   const char* mf_in = runfiles_manifest_file ? runfiles_manifest_file : "";
   const char* dir_in = runfiles_dir ? runfiles_dir : "";
 
   if (!rf_buf_assign(mf_buf, mf_cap, alloc, mf_in)) return RF_ERR_ALLOC;
   if (!rf_buf_assign(dir_buf, dir_cap, alloc, dir_in)) return RF_ERR_ALLOC;
 
-  int mf_valid = (*mf_buf)[0] && RF_IS_FILE(*mf_buf);
-  int dir_valid = (*dir_buf)[0] && RF_IS_DIR(*dir_buf);
+  int mf_valid = (*mf_buf)[0] && rf_is_readable_file(*mf_buf);
+  int dir_valid = (*dir_buf)[0] && rf_is_directory(*dir_buf);
 
   if (argv0 && argv0[0] && !mf_valid && !dir_valid) {
     // argv0.runfiles/MANIFEST + argv0.runfiles
@@ -350,12 +370,12 @@ static rf_status rf_paths_from_body(
       return RF_ERR_ALLOC;
     if (!rf_buf_join2(dir_buf, dir_cap, alloc, argv0, kRunfilesDir))
       return RF_ERR_ALLOC;
-    mf_valid = RF_IS_FILE(*mf_buf);
-    dir_valid = RF_IS_DIR(*dir_buf);
+    mf_valid = rf_is_readable_file(*mf_buf);
+    dir_valid = rf_is_directory(*dir_buf);
     if (!mf_valid) {
       if (!rf_buf_join2(mf_buf, mf_cap, alloc, argv0, kRunfilesManifest))
         return RF_ERR_ALLOC;
-      mf_valid = RF_IS_FILE(*mf_buf);
+      mf_valid = rf_is_readable_file(*mf_buf);
     }
   }
 
@@ -365,11 +385,11 @@ static rf_status rf_paths_from_body(
     // Try dir + "/MANIFEST" then dir + "_manifest".
     if (!rf_buf_join2(mf_buf, mf_cap, alloc, *dir_buf, kSlashManifest))
       return RF_ERR_ALLOC;
-    mf_valid = RF_IS_FILE(*mf_buf);
+    mf_valid = rf_is_readable_file(*mf_buf);
     if (!mf_valid) {
       if (!rf_buf_join2(mf_buf, mf_cap, alloc, *dir_buf, kUnderscoreManifest))
         return RF_ERR_ALLOC;
-      mf_valid = RF_IS_FILE(*mf_buf);
+      mf_valid = rf_is_readable_file(*mf_buf);
     }
   }
 
@@ -390,7 +410,7 @@ static rf_status rf_paths_from_body(
         return RF_ERR_ALLOC;
       memcpy(*dir_buf, *mf_buf, mf_len - kStripLen);
       rf_buf_truncate(*dir_buf, mf_len - kStripLen);
-      dir_valid = RF_IS_DIR(*dir_buf);
+      dir_valid = rf_is_directory(*dir_buf);
     }
   }
 
@@ -408,30 +428,43 @@ static rf_status rf_paths_from_body(
   return RF_OK;
 }
 
-rf_status rf_paths_from(const char* argv0, const char* runfiles_manifest_file,
-                        const char* runfiles_dir,
-                        rf_predicate is_readable_file,
-                        rf_predicate is_directory, void* predicate_userdata,
-                        const struct rf_allocator* alloc, char** out_manifest,
-                        char** out_directory) {
+// Locates the runfiles manifest and directory. Tries, in order: the given
+// paths; `<argv0>.runfiles/MANIFEST` with `<argv0>.runfiles`, then
+// `<argv0>.runfiles_manifest`; `<dir>/MANIFEST` and `<dir>_manifest` if only
+// the directory was found; the manifest path minus its `_manifest` or
+// `/MANIFEST` suffix if only the manifest was found.
+//
+// @param argv0 `argv[0]`, or NULL/"" if unknown.
+// @param runfiles_manifest_file Candidate manifest path; may be NULL/"".
+// @param runfiles_dir Candidate directory; may be NULL/"".
+// @param alloc Allocator for the outputs.
+// @param out_manifest Receives the manifest path, or NULL if not found.
+//   Freed by the caller with alloc.
+// @param out_directory Receives the directory, or NULL if not found.
+//   Freed by the caller with alloc.
+// @return RF_OK if at least one output was set; RF_ERR_NOT_FOUND if neither
+//   was found; RF_ERR_ALLOC on allocation failure. Both outputs are NULL
+//   unless RF_OK is returned.
+static rf_status rf_paths_from(const char* argv0,
+                               const char* runfiles_manifest_file,
+                               const char* runfiles_dir,
+                               const rf_allocator* alloc, char** out_manifest,
+                               char** out_directory) {
   *out_manifest = NULL;
   *out_directory = NULL;
-  if (!alloc) alloc = &g_libc_allocator;
 
   char* mf_buf = NULL;
   size_t mf_cap = 0;
   char* dir_buf = NULL;
   size_t dir_cap = 0;
-  rf_status status = rf_paths_from_body(
-      argv0, runfiles_manifest_file, runfiles_dir, is_readable_file,
-      is_directory, predicate_userdata, alloc, &mf_buf, &mf_cap, &dir_buf,
-      &dir_cap, out_manifest, out_directory);
+  rf_status status =
+      rf_paths_from_body(argv0, runfiles_manifest_file, runfiles_dir, alloc,
+                         &mf_buf, &mf_cap, &dir_buf, &dir_cap, out_manifest,
+                         out_directory);
   rf_a_free(alloc, mf_buf);
   rf_a_free(alloc, dir_buf);
   return status;
 }
-#undef RF_IS_FILE
-#undef RF_IS_DIR
 
 // Reads one line, growing the buffer as needed. Only a trailing '\n' is
 // stripped; on Windows the stream's text mode already folds "\r\n" into
@@ -490,7 +523,22 @@ static rf_status rf_read_line(FILE* f, char** line_buf, size_t* line_cap,
 #undef RF_GETC
 }
 
-rf_status rf_manifest_split_line(const char* line, size_t line_len,
+// Splits one manifest line into key and value ranges. A line starting with
+// a space has escaped fields that need rf_unescape_into.
+//
+// @param line Line bytes without the newline; need not be NUL-terminated.
+// @param line_len Number of bytes in line.
+// @param line_index 1-based line number, for the error message.
+// @param path_for_err Manifest path for the error message; may be NULL.
+// @param key_off Receives the key's byte offset in line.
+// @param key_len Receives the key's byte length.
+// @param val_off Receives the value's byte offset in line.
+// @param val_len Receives the value's byte length.
+// @param needs_unescape Receives 1 if the fields are escaped, else 0.
+// @param error_buf Optional buffer for the error message.
+// @param error_buf_len Size of error_buf.
+// @return RF_OK, or RF_ERR_FORMAT if the line has no separator.
+static rf_status rf_manifest_split_line(const char* line, size_t line_len,
                                  size_t line_index, const char* path_for_err,
                                  size_t* key_off, size_t* key_len,
                                  size_t* val_off, size_t* val_len,
@@ -518,7 +566,23 @@ rf_status rf_manifest_split_line(const char* line, size_t line_len,
   return RF_OK;
 }
 
-rf_status rf_repo_mapping_split_line(const char* line, size_t line_len,
+// Splits one `_repo_mapping` line, `source,target_apparent,target`, into
+// field ranges.
+//
+// @param line Line bytes without the newline; need not be NUL-terminated.
+// @param line_len Number of bytes in line.
+// @param line_index 1-based line number, for the error message.
+// @param path_for_err File path for the error message; may be NULL.
+// @param src_off Receives the source repository's byte offset in line.
+// @param src_len Receives the source repository's byte length.
+// @param ta_off Receives the apparent target name's byte offset.
+// @param ta_len Receives the apparent target name's byte length.
+// @param tgt_off Receives the canonical target name's byte offset.
+// @param tgt_len Receives the canonical target name's byte length.
+// @param error_buf Optional buffer for the error message.
+// @param error_buf_len Size of error_buf.
+// @return RF_OK, or RF_ERR_FORMAT if the line has fewer than two commas.
+static rf_status rf_repo_mapping_split_line(const char* line, size_t line_len,
                                      size_t line_index,
                                      const char* path_for_err, size_t* src_off,
                                      size_t* src_len, size_t* ta_off,
@@ -1022,8 +1086,8 @@ rf_runfiles* rf_create(const rf_allocator* alloc, const char* argv0,
 
   char* resolved_manifest = NULL;
   char* resolved_directory = NULL;
-  rf_status s = rf_paths_from(argv0, manifest, dir, NULL, NULL, NULL, alloc,
-                              &resolved_manifest, &resolved_directory);
+  rf_status s = rf_paths_from(argv0, manifest, dir, alloc, &resolved_manifest,
+                              &resolved_directory);
   if (s == RF_ERR_ALLOC) {
     rf_set_err(err, err_len, "%s", kErrOutOfMemory);
     return NULL;

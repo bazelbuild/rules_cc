@@ -35,10 +35,8 @@ namespace runfiles {
 namespace {
 
 using rules_cc::cc::runfiles::testing::TestOnly_IsAbsolute;
-using rules_cc::cc::runfiles::testing::TestOnly_PathsFrom;
 using std::cerr;
 using std::endl;
-using std::function;
 using std::pair;
 using std::string;
 using std::unique_ptr;
@@ -543,97 +541,86 @@ TEST_F(RunfilesTest, IsAbsolute) {
   EXPECT_TRUE(TestOnly_IsAbsolute("x:\\"));
 }
 
-TEST_F(RunfilesTest, PathsFromEnvVars) {
-  string mf, dir, rm;
+TEST_F(RunfilesTest, DiscoveryPrecedence) {
+  const string uid = LINE_AS_STRING();
+  const string bad_mf = GetTemp() + "/missing" + uid + "/MANIFEST";
+  const string bad_dir = GetTemp() + "/missing" + uid;
+  string error;
+  unique_ptr<Runfiles> r;
 
-  // Both envvars have a valid value.
-  EXPECT_TRUE(TestOnly_PathsFrom(
-      "argv0", "mock1.runfiles/MANIFEST", "mock2.runfiles",
-      [](const string& path) { return path == "mock1.runfiles/MANIFEST"; },
-      [](const string& path) { return path == "mock2.runfiles"; }, &mf, &dir));
-  EXPECT_EQ(mf, "mock1.runfiles/MANIFEST");
-  EXPECT_EQ(dir, "mock2.runfiles");
+  // A directory is created as a side-effect of creating a mock file in it.
+  unique_ptr<MockFile> a_mf(MockFile::Create("a" + uid + ".runfiles/MANIFEST"));
+  unique_ptr<MockFile> b_file(MockFile::Create("b" + uid + ".runfiles/dummy"));
+  unique_ptr<MockFile> c_mf(MockFile::Create("c" + uid + ".runfiles_manifest"));
+  unique_ptr<MockFile> d_mf(MockFile::Create("d" + uid + ".runfiles_manifest"));
+  unique_ptr<MockFile> d_file(MockFile::Create("d" + uid + ".runfiles/dummy"));
+  unique_ptr<MockFile> e_mf(MockFile::Create("e" + uid + ".runfiles_manifest"));
+  unique_ptr<MockFile> e_inner(
+      MockFile::Create("e" + uid + ".runfiles/MANIFEST"));
+  for (const auto* f : {a_mf.get(), b_file.get(), c_mf.get(), d_mf.get(),
+                        d_file.get(), e_mf.get(), e_inner.get()}) {
+    ASSERT_TRUE(f != nullptr);
+  }
+  const string a_dir = a_mf->DirName();
+  const string b_dir = b_file->DirName();
+  const string d_dir = d_file->DirName();
+  const string d_argv0 =
+      d_dir.substr(0, d_dir.size() - string(".runfiles").size());
+  const string e_dir = e_inner->DirName();
+  const string e_argv0 =
+      e_dir.substr(0, e_dir.size() - string(".runfiles").size());
 
-  // RUNFILES_MANIFEST_FILE is invalid but RUNFILES_DIR is good and there's a
-  // runfiles manifest in the runfiles directory.
-  EXPECT_TRUE(TestOnly_PathsFrom(
-      "argv0", "mock1.runfiles/MANIFEST", "mock2.runfiles",
-      [](const string& path) { return path == "mock2.runfiles/MANIFEST"; },
-      [](const string& path) { return path == "mock2.runfiles"; }, &mf, &dir));
-  EXPECT_EQ(mf, "mock2.runfiles/MANIFEST");
-  EXPECT_EQ(dir, "mock2.runfiles");
+  // Both paths are valid.
+  r.reset(Runfiles::Create("ignore-argv0", a_mf->Path(), b_dir, &error));
+  ASSERT_TRUE(r != nullptr) << error;
+  AssertEnvvars(*r, a_mf->Path(), b_dir);
 
-  // RUNFILES_MANIFEST_FILE is invalid but RUNFILES_DIR is good, but there's no
-  // runfiles manifest in the runfiles directory.
-  EXPECT_TRUE(TestOnly_PathsFrom(
-      "argv0", "mock1.runfiles/MANIFEST", "mock2.runfiles",
-      [](const string& path) { return false; },
-      [](const string& path) { return path == "mock2.runfiles"; }, &mf, &dir));
-  EXPECT_EQ(mf, "");
-  EXPECT_EQ(dir, "mock2.runfiles");
+  // The manifest is invalid but the directory is good and has a manifest in
+  // it.
+  r.reset(Runfiles::Create("ignore-argv0", bad_mf, a_dir, &error));
+  ASSERT_TRUE(r != nullptr) << error;
+  AssertEnvvars(*r, a_mf->Path(), a_dir);
 
-  // RUNFILES_DIR is invalid but RUNFILES_MANIFEST_FILE is good, and it is in
-  // a valid-looking runfiles directory.
-  EXPECT_TRUE(TestOnly_PathsFrom(
-      "argv0", "mock1.runfiles/MANIFEST", "mock2",
-      [](const string& path) { return path == "mock1.runfiles/MANIFEST"; },
-      [](const string& path) { return path == "mock1.runfiles"; }, &mf, &dir));
-  EXPECT_EQ(mf, "mock1.runfiles/MANIFEST");
-  EXPECT_EQ(dir, "mock1.runfiles");
+  // The manifest is invalid but the directory is good and has a manifest
+  // next to it.
+  r.reset(Runfiles::Create("ignore-argv0", bad_mf, d_dir, &error));
+  ASSERT_TRUE(r != nullptr) << error;
+  AssertEnvvars(*r, d_mf->Path(), d_dir);
 
-  // RUNFILES_DIR is invalid but RUNFILES_MANIFEST_FILE is good, but it is not
-  // in any valid-looking runfiles directory.
-  EXPECT_TRUE(TestOnly_PathsFrom(
-      "argv0", "mock1/MANIFEST", "mock2",
-      [](const string& path) { return path == "mock1/MANIFEST"; },
-      [](const string& path) { return false; }, &mf, &dir));
-  EXPECT_EQ(mf, "mock1/MANIFEST");
-  EXPECT_EQ(dir, "");
+  // The manifest is invalid and the directory is good, but there's no
+  // manifest for it.
+  r.reset(Runfiles::Create("ignore-argv0", bad_mf, b_dir, &error));
+  ASSERT_TRUE(r != nullptr) << error;
+  AssertEnvvars(*r, "", b_dir);
 
-  // Both envvars are invalid, but there's a manifest in a runfiles directory
-  // next to argv0, however there's no other content in the runfiles directory.
-  EXPECT_TRUE(TestOnly_PathsFrom(
-      "argv0", "mock1/MANIFEST", "mock2",
-      [](const string& path) { return path == "argv0.runfiles/MANIFEST"; },
-      [](const string& path) { return false; }, &mf, &dir));
-  EXPECT_EQ(mf, "argv0.runfiles/MANIFEST");
-  EXPECT_EQ(dir, "");
+  // The directory is invalid but the manifest is good, and it is in a
+  // runfiles directory.
+  r.reset(Runfiles::Create("ignore-argv0", a_mf->Path(), bad_dir, &error));
+  ASSERT_TRUE(r != nullptr) << error;
+  AssertEnvvars(*r, a_mf->Path(), a_dir);
 
-  // Both envvars are invalid, but there's a manifest next to argv0. There's
-  // no runfiles tree anywhere.
-  EXPECT_TRUE(TestOnly_PathsFrom(
-      "argv0", "mock1/MANIFEST", "mock2",
-      [](const string& path) { return path == "argv0.runfiles_manifest"; },
-      [](const string& path) { return false; }, &mf, &dir));
-  EXPECT_EQ(mf, "argv0.runfiles_manifest");
-  EXPECT_EQ(dir, "");
+  // The directory is invalid but the manifest is good, and there's no
+  // runfiles directory for it.
+  r.reset(Runfiles::Create("ignore-argv0", c_mf->Path(), bad_dir, &error));
+  ASSERT_TRUE(r != nullptr) << error;
+  AssertEnvvars(*r, c_mf->Path(), "");
 
-  // Both envvars are invalid, but there's a valid manifest next to argv0, and a
-  // valid runfiles directory (without a manifest in it).
-  EXPECT_TRUE(TestOnly_PathsFrom(
-      "argv0", "mock1/MANIFEST", "mock2",
-      [](const string& path) { return path == "argv0.runfiles_manifest"; },
-      [](const string& path) { return path == "argv0.runfiles"; }, &mf, &dir));
-  EXPECT_EQ(mf, "argv0.runfiles_manifest");
-  EXPECT_EQ(dir, "argv0.runfiles");
+  // Both paths are invalid, but there's a manifest next to argv0 and a
+  // runfiles directory without a manifest in it.
+  r.reset(Runfiles::Create(d_argv0, bad_mf, bad_dir, &error));
+  ASSERT_TRUE(r != nullptr) << error;
+  AssertEnvvars(*r, d_mf->Path(), d_dir);
 
-  // Both envvars are invalid, but there's a valid runfiles directory next to
-  // argv0, though no manifest in it.
-  EXPECT_TRUE(TestOnly_PathsFrom(
-      "argv0", "mock1/MANIFEST", "mock2",
-      [](const string& path) { return false; },
-      [](const string& path) { return path == "argv0.runfiles"; }, &mf, &dir));
-  EXPECT_EQ(mf, "");
-  EXPECT_EQ(dir, "argv0.runfiles");
+  // Both paths are invalid, and there's a manifest both next to argv0 and in
+  // its runfiles directory: the one in the directory wins.
+  r.reset(Runfiles::Create(e_argv0, bad_mf, bad_dir, &error));
+  ASSERT_TRUE(r != nullptr) << error;
+  AssertEnvvars(*r, e_inner->Path(), e_dir);
 
-  // Both envvars are invalid, but there's a valid runfiles directory next to
-  // argv0 with a valid manifest in it.
-  EXPECT_TRUE(TestOnly_PathsFrom(
-      "argv0", "mock1/MANIFEST", "mock2",
-      [](const string& path) { return path == "argv0.runfiles/MANIFEST"; },
-      [](const string& path) { return path == "argv0.runfiles"; }, &mf, &dir));
-  EXPECT_EQ(mf, "argv0.runfiles/MANIFEST");
-  EXPECT_EQ(dir, "argv0.runfiles");
+  // Nothing is valid.
+  r.reset(Runfiles::Create("ignore-argv0", bad_mf, bad_dir, &error));
+  EXPECT_EQ(r, nullptr);
+  EXPECT_NE(error.find("cannot find runfiles"), string::npos);
 }
 
 TEST_F(RunfilesTest, ManifestBasedRlocationWithRepoMapping_fromMain) {

@@ -14,21 +14,17 @@
 
 #include "rules_cc/cc/runfiles/runfiles.h"
 
-#include <cstdlib>
-#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "rules_cc/cc/runfiles/runfiles_c.h"
-#include "rules_cc/cc/runfiles/runfiles_c_internal.h"
 
 namespace rules_cc {
 namespace cc {
 namespace runfiles {
 
-using std::function;
 using std::pair;
 using std::shared_ptr;
 using std::string;
@@ -67,29 +63,6 @@ shared_ptr<rf_runfiles> Own(rf_runfiles* handle, const char* err,
     return nullptr;
   }
   return shared_ptr<rf_runfiles>(handle, &rf_free);
-}
-
-// (is_runfiles_manifest, is_runfiles_directory) passed through
-// rf_paths_from's userdata.
-using PredicatePair =
-    pair<function<bool(const string&)>, function<bool(const string&)> >;
-// rf_predicate forwarding to PredicatePair::first.
-//
-// @param userdata A PredicatePair*.
-// @param path Path to test.
-// @return 1 if the predicate returns true, else 0.
-int PredicateTrampolineIsMf(void* userdata, const char* path) {
-  auto* p = static_cast<PredicatePair*>(userdata);
-  return p->first(path) ? 1 : 0;
-}
-// rf_predicate forwarding to PredicatePair::second.
-//
-// @param userdata A PredicatePair*.
-// @param path Path to test.
-// @return 1 if the predicate returns true, else 0.
-int PredicateTrampolineIsDir(void* userdata, const char* path) {
-  auto* p = static_cast<PredicatePair*>(userdata);
-  return p->second(path) ? 1 : 0;
 }
 
 }  // namespace
@@ -177,24 +150,6 @@ string Runfiles::Rlocation(const string& path,
 }
 
 namespace testing {
-
-bool TestOnly_PathsFrom(const string& argv0, string mf, string dir,
-                        function<bool(const string&)> is_runfiles_manifest,
-                        function<bool(const string&)> is_runfiles_directory,
-                        string* out_manifest, string* out_directory) {
-  PredicatePair ctx(std::move(is_runfiles_manifest),
-                    std::move(is_runfiles_directory));
-  char* mf_out = nullptr;
-  char* dir_out = nullptr;
-  rf_status status = rf_paths_from(
-      argv0.c_str(), mf.c_str(), dir.c_str(), &PredicateTrampolineIsMf,
-      &PredicateTrampolineIsDir, &ctx, /*alloc=*/nullptr, &mf_out, &dir_out);
-  out_manifest->assign(mf_out ? mf_out : "");
-  out_directory->assign(dir_out ? dir_out : "");
-  std::free(mf_out);
-  std::free(dir_out);
-  return status == RF_OK;
-}
 
 bool TestOnly_IsAbsolute(const string& path) {
   return rf_is_absolute(path.c_str()) != 0;
