@@ -4,6 +4,7 @@ load("@bazel_features//:features.bzl", "bazel_features")
 load("@rules_testing//lib:analysis_test.bzl", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:util.bzl", "TestingAspectInfo", "util")
+load("//cc:action_names.bzl", "ACTION_NAMES")
 load("//cc:cc_binary.bzl", "cc_binary")
 load("//cc:cc_library.bzl", "cc_library")
 load("//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
@@ -22,32 +23,38 @@ def _test_create_linker_input_tuple_flags(env):
         linker_input = cc_common.create_linker_input(owner = env.ctx.label, user_link_flags = flags)
         env.expect.that_collection(linker_input.user_link_flags).contains_exactly(["-framework", "Foo", "-framework", "Bar"]).in_order()
 
-def _strip_impl(ctx):
-    # Native cc_binary uses Bazel's own implementation. Exercise the downstream helper directly.
+def _def_file_impl(ctx):
+    # Call the helper directly so the test also exercises Bazel's native CcToolchainInfo.
     toolchain = find_cc_toolchain(ctx)
     features = cc_common.configure_features(ctx = ctx, cc_toolchain = toolchain)
-    out = ctx.actions.declare_file(ctx.label.name + ".stripped")
-    cc_helper.create_strip_action(ctx, toolchain, ctx.fragments.cpp, ctx.file.src, out, features)
+    out = cc_helper.generate_def_file(
+        ctx,
+        def_parser = None,
+        object_files = [],
+        dll_name = "lib.dll",
+        cc_toolchain = toolchain,
+        feature_configuration = features,
+    )
     return [DefaultInfo(files = depset([out]))]
 
-_strip = rule(
-    implementation = _strip_impl,
-    attrs = {"src": attr.label(allow_single_file = True, mandatory = True)},
+_def_file = rule(
+    implementation = _def_file_impl,
     fragments = ["cpp"],
     toolchains = use_cc_toolchain(),
 )
 
-def _test_legacy_strip_files(name):
-    util.helper_target(_strip, name = name + "/strip", src = "input.o")
+def _test_legacy_def_file_inputs(name):
+    util.helper_target(_def_file, name = name + "/def")
     cc_analysis_test(
         name = name,
-        impl = _test_legacy_strip_files_impl,
-        target = name + "/strip",
+        impl = _test_legacy_def_file_inputs_impl,
+        target = name + "/def",
+        with_action_configs = [ACTION_NAMES.generate_def_file],
     )
 
-def _test_legacy_strip_files_impl(env, target):
-    strip = env.expect.that_target(target).action_named("CcStrip")
-    strip.inputs().contains_predicate(matching.file_basename_equals("everything-multilib-src"))
+def _test_legacy_def_file_inputs_impl(env, target):
+    action = env.expect.that_target(target).action_named("DefParser")
+    action.inputs().contains_predicate(matching.file_basename_equals("everything-multilib-src"))
 
 def _test_same_cc_file_twice(name):
     util.helper_target(
@@ -2324,7 +2331,7 @@ def _test_cross_root_custom_rule_virtual_includes_header_impl(env, targets):
 
 def cc_common_tests(name):
     tests = [
-        _test_legacy_strip_files,
+        _test_legacy_def_file_inputs,
         _test_same_cc_file_twice,
         _test_same_header_file_twice,
         _test_isolated_includes,
