@@ -256,20 +256,24 @@ TEST(RunfilesCTest, RejectsBadPaths) {
             RF_RLOCATION_INVALID_PATH);
   EXPECT_EQ(rf_rlocation(rf, "a/.", nullptr, buf, cap, &needed),
             RF_RLOCATION_INVALID_PATH);
-  // Backslash separators are rejected on every platform.
-  EXPECT_EQ(rf_rlocation(rf, "..\\x", nullptr, buf, cap, &needed),
-            RF_RLOCATION_INVALID_PATH);
-  EXPECT_EQ(rf_rlocation(rf, ".\\x", nullptr, buf, cap, &needed),
-            RF_RLOCATION_INVALID_PATH);
-  EXPECT_EQ(rf_rlocation(rf, "a\\..\\b", nullptr, buf, cap, &needed),
-            RF_RLOCATION_INVALID_PATH);
-  EXPECT_EQ(rf_rlocation(rf, "a\\.\\b", nullptr, buf, cap, &needed),
-            RF_RLOCATION_INVALID_PATH);
-  EXPECT_EQ(rf_rlocation(rf, "a\\\\b", nullptr, buf, cap, &needed),
-            RF_RLOCATION_INVALID_PATH);
-  EXPECT_EQ(rf_rlocation(rf, "a\\.", nullptr, buf, cap, &needed),
-            RF_RLOCATION_INVALID_PATH);
   EXPECT_EQ(needed, 0u);
+  rf_free(rf);
+}
+
+TEST(RunfilesCTest, BackslashIsNotASeparator) {
+  unique_ptr<MockFile> mf(
+      MockFile::Create("foo" LINE_AS_STRING() ".runfiles_manifest",
+                       {"repo/a\\..txt c/d", "a\\..\\b e/f", "g\\\\h i/j"}));
+  ASSERT_TRUE(mf != nullptr);
+  char err[256] = {0};
+  rf_runfiles* rf = MakeFromManifest(mf->Path(), err);
+  ASSERT_NE(rf, nullptr) << err;
+  EXPECT_EQ(Rloc(rf, "repo/a\\..txt"), "c/d");
+  EXPECT_EQ(Rloc(rf, "a\\..\\b"), "e/f");
+  EXPECT_EQ(Rloc(rf, "g\\\\h"), "i/j");
+  // Well-formed but not in the manifest.
+  EXPECT_EQ(Rloc(rf, "..\\x"), "");
+  EXPECT_EQ(Rloc(rf, "a\\."), "");
   rf_free(rf);
 }
 

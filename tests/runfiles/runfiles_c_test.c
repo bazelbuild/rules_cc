@@ -172,9 +172,6 @@ static int test_rejects_bad_paths(void) {
   CHECK_EQ_INT(
       rf_rlocation(rf, "../etc/passwd", NULL, buf, sizeof(buf), &needed),
       RF_RLOCATION_INVALID_PATH, "forward-slash traversal rejected");
-  CHECK_EQ_INT(
-      rf_rlocation(rf, "..\\etc\\passwd", NULL, buf, sizeof(buf), &needed),
-      RF_RLOCATION_INVALID_PATH, "backslash traversal rejected");
   CHECK_EQ_INT(rf_rlocation(rf, "a/../b", NULL, buf, sizeof(buf), &needed),
                RF_RLOCATION_INVALID_PATH, "embedded /../ rejected");
 

@@ -493,6 +493,21 @@ TEST_F(RunfilesTest, MockFileTest) {
   }
 }
 
+TEST_F(RunfilesTest, RlocationAcceptsBackslashInName) {
+  unique_ptr<MockFile> mf(
+      MockFile::Create("foo" LINE_AS_STRING() ".runfiles_manifest",
+                       {"repo/a\\..txt c/d", "a\\..\\b e/f"}));
+  ASSERT_TRUE(mf != nullptr);
+
+  string error;
+  unique_ptr<Runfiles> r(Runfiles::Create("ignore-argv0", mf->Path(),
+                                          /*runfiles_dir=*/"", &error));
+  ASSERT_TRUE(r != nullptr);
+  EXPECT_TRUE(error.empty());
+  EXPECT_EQ(r->Rlocation("repo/a\\..txt"), "c/d");
+  EXPECT_EQ(r->Rlocation("a\\..\\b"), "e/f");
+}
+
 TEST_F(RunfilesTest, IsAbsolute) {
   EXPECT_FALSE(TestOnly_IsAbsolute("foo"));
   EXPECT_FALSE(TestOnly_IsAbsolute("foo/bar"));

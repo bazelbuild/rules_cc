@@ -206,9 +206,9 @@ names to canonical ones. Both libraries read it at creation and apply it in
 ### Path validation
 
 `Rlocation` rejects empty paths, paths starting with `../` or `./`, paths
-containing `/..`, `/./`, or `//`, and paths ending in `/.`. Backslashes are
-treated as separators for this check on every platform. Absolute paths
-(`/foo`, `C:\foo`) are returned unchanged.
+containing `/..`, `/./`, or `//`, and paths ending in `/.`. Only `/` is a
+separator for this check; a backslash is an ordinary character in a runfile
+name. Absolute paths (`/foo`, `C:\foo`) are returned unchanged.
 
 ### Manifest format
 

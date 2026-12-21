@@ -68,9 +68,9 @@ rf_status rf_getenv_alloc(const struct rf_allocator* alloc, const char* name,
 FILE* rf_fopen_utf8(const char* path, const char* mode);
 
 /// @param path Path to validate; may be `NULL`.
-/// @return 1 if @p path is acceptable to rf_rlocation: non-empty and free of
-///   `..`, `./`, `//` and a trailing `/.` (with `/` or `\` as separator);
-///   else 0.
+/// @return 1 if @p path is acceptable to rf_rlocation: non-empty, not
+///   starting with `../` or `./`, not containing `/..`, `/./` or `//`, and
+///   not ending in `/.`; else 0.
 int rf_path_is_rlocation_valid(const char* path);
 
 /// Decodes manifest escapes: `\s` to space, `\n` to newline, `\b` to

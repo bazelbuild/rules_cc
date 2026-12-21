@@ -293,25 +293,10 @@ rf_status rf_getenv_alloc(const struct rf_allocator* alloc, const char* name,
 int rf_path_is_rlocation_valid(const char* path) {
   if (!path || !path[0]) return 0;
   size_t len = strlen(path);
-  // `\` counts as a separator on every platform so that Windows-style
-  // traversal is rejected everywhere.
-#define RF_IS_SEP(c) ((c) == '/' || (c) == '\\')
-  // starts with "../" or "..\\"
-  if (len >= 3 && path[0] == '.' && path[1] == '.' && RF_IS_SEP(path[2]))
+  if (strncmp(path, "../", 3) == 0 || strncmp(path, "./", 2) == 0) return 0;
+  if (strstr(path, "/..") || strstr(path, "/./") || strstr(path, "//"))
     return 0;
-  // starts with "./" or ".\\"
-  if (len >= 2 && path[0] == '.' && RF_IS_SEP(path[1])) return 0;
-  // ends with "/." or "\\."
-  if (len >= 2 && RF_IS_SEP(path[len - 2]) && path[len - 1] == '.') return 0;
-  // contains "/..", "/./", or "//" (and their backslash variants)
-  for (size_t i = 0; i + 1 < len; i++) {
-    if (RF_IS_SEP(path[i])) {
-      if (RF_IS_SEP(path[i + 1])) return 0;
-      if (i + 2 < len && path[i + 1] == '.' && path[i + 2] == '.') return 0;
-      if (i + 2 < len && path[i + 1] == '.' && RF_IS_SEP(path[i + 2])) return 0;
-    }
-  }
-#undef RF_IS_SEP
+  if (len >= 2 && path[len - 2] == '/' && path[len - 1] == '.') return 0;
   return 1;
 }
 

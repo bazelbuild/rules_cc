@@ -79,8 +79,8 @@ typedef enum {
   RF_RLOCATION_OK = 0,
   /// The path is well-formed but unknown to this handle. `buf` is untouched.
   RF_RLOCATION_NOT_FOUND = 1,
-  /// The path is `NULL`, empty, or contains `..`, `./`, `//`, or a trailing
-  /// `/.` (with `/` or `\` as separator). `buf` is untouched.
+  /// The path is `NULL`, empty, starts with `../` or `./`, contains `/..`,
+  /// `/./` or `//`, or ends in `/.`. `buf` is untouched.
   RF_RLOCATION_INVALID_PATH = 2,
   /// `buf_cap` is smaller than `*needed + 1`. `buf` is untouched.
   RF_RLOCATION_BUF_TOO_SMALL = 3,
