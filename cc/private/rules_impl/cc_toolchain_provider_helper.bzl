@@ -284,6 +284,7 @@ def get_cc_toolchain_provider(ctx, attributes):
         as_files = attributes.as_files,
         ar_files = attributes.ar_files,
         linker_files = attributes.linker_files,
+        linker_files_by_action = attributes.linker_files_by_action,
         if_so_builder = attributes.if_so_builder,
         dwp_files = attributes.dwp_files,
         coverage_files = attributes.coverage_files,

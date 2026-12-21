@@ -1,9 +1,11 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_testing//lib:util.bzl", "util")
+load("//cc:cc_binary.bzl", "cc_binary")
 load("//cc/private/toolchain:unix_cc_toolchain_config.bzl", unix_config = "cc_toolchain_config")  # buildifier: disable=bzl-visibility
 load("//cc/private/toolchain:windows_cc_toolchain_config.bzl", windows_config = "cc_toolchain_config")  # buildifier: disable=bzl-visibility
 load("//cc/toolchains:args.bzl", "cc_args")
 load("//cc/toolchains:feature.bzl", "cc_feature")
+load("//cc/toolchains:feature_constraint.bzl", "cc_feature_constraint")
 load("//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load("//cc/toolchains:legacy_tool.bzl", "cc_legacy_tool")
 load("//cc/toolchains:make_variable.bzl", "cc_make_variable")
@@ -14,7 +16,7 @@ load("//cc/toolchains/args:sysroot.bzl", "cc_sysroot")
 load("//cc/toolchains/impl:external_feature.bzl", "cc_external_feature")
 load("//cc/toolchains/impl:toolchain_config.bzl", "cc_legacy_file_group", "cc_toolchain_config")
 load("//tests/rule_based_toolchain:analysis_test_suite.bzl", "analysis_test_suite")
-load(":toolchain_config_test.bzl", "TARGETS", "TESTS")
+load(":toolchain_config_test.bzl", "TARGETS", "TESTS", "linker_files_test")
 
 util.helper_target(
     cc_feature_set,
@@ -320,3 +322,84 @@ analysis_test_suite(
     targets = TARGETS,
     tests = TESTS,
 )
+
+cc_tool_map(
+    name = "link_tools",
+    tools = {"//cc/toolchains/actions:link_actions": "//tests/rule_based_toolchain/testdata:bin_wrapper"},
+)
+
+cc_args(
+    name = "enabled_args",
+    actions = ["//cc/toolchains/actions:cpp_link_executable"],
+    args = ["--enabled"],
+    data = ["//tests/rule_based_toolchain/testdata:file1"],
+    requires_any_of = [
+        "simple_feature2",
+        "simple_feature",
+    ],
+)
+
+cc_feature_constraint(
+    name = "unless_simple",
+    none_of = ["simple_feature"],
+)
+
+cc_args(
+    name = "disabled_args",
+    actions = ["//cc/toolchains/actions:cpp_link_executable"],
+    args = ["--disabled"],
+    data = ["//tests/rule_based_toolchain/testdata:file2"],
+    requires_any_of = ["unless_simple"],
+)
+
+cc_args(
+    name = "other_action",
+    actions = ["//cc/toolchains/actions:cpp_link_dynamic_library"],
+    data = ["//tests/rule_based_toolchain/testdata:multiple1"],
+)
+
+cc_args(
+    name = "feature_inputs",
+    actions = ["//cc/toolchains/actions:cpp_link_executable"],
+    data = [
+        "//tests/rule_based_toolchain/testdata:file1",
+        "//tests/rule_based_toolchain/testdata:multiple2",
+    ],
+    requires_any_of = ["simple_feature"],
+)
+
+cc_feature(
+    name = "disabled_owner",
+    args = ["feature_inputs"],
+    feature_name = "disabled_owner",
+)
+
+cc_toolchain(
+    name = "link_toolchain",
+    args = [
+        "enabled_args",
+        "disabled_args",
+        "other_action",
+    ],
+    enabled_features = ["implies_simple_feature"],
+    known_features = [
+        "simple_feature",
+        "simple_feature2",
+        "disabled_owner",
+    ],
+    tags = ["manual"],
+    tool_map = "link_tools",
+)
+
+toolchain(
+    name = "link_registration",
+    toolchain = "link_toolchain",
+    toolchain_type = "//cc:toolchain_type",
+)
+
+util.helper_target(
+    cc_binary,
+    name = "link_target",
+)
+
+linker_files_test(name = "linker_files_test")

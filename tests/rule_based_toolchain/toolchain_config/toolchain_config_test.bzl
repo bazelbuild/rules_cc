@@ -14,6 +14,7 @@
 """Tests for the cc_toolchain_config rule."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test")
 load(
     "//cc:cc_toolchain_config_lib.bzl",
     legacy_action_config = "action_config",
@@ -409,3 +410,26 @@ TESTS = {
     "rules_based_cc_toolchain_returns_cc_toolchain_config_info_test": _rules_based_cc_toolchain_returns_cc_toolchain_config_info_test,
     "rules_based_cc_toolchain_generated_config_has_same_values_test": _rules_based_cc_toolchain_generated_config_has_same_values_test,
 }
+
+def linker_files_test(name):
+    """Checks the inputs of a link with a rule-based toolchain."""
+    if bazel_features.cc.supports_starlarkified_toolchains:
+        analysis_test(
+            name = name,
+            impl = _linker_files_test_impl,
+            target = ":link_target",
+            config_settings = {"//command_line_option:extra_toolchains": "//tests/rule_based_toolchain/toolchain_config:link_registration"},
+        )
+
+def _linker_files_test_impl(env, target):
+    link = env.expect.that_target(target).action_named("CppLink")
+    link.argv().contains("--enabled")
+    link.argv().not_contains("--disabled")
+    inputs = link.inputs()
+    inputs.contains("tests/rule_based_toolchain/testdata/bin")
+
+    # file1 is shared by the enabled argument and the disabled feature.
+    inputs.contains("tests/rule_based_toolchain/testdata/file1")
+    inputs.not_contains("tests/rule_based_toolchain/testdata/file2")
+    inputs.not_contains("tests/rule_based_toolchain/testdata/multiple1")
+    inputs.not_contains("tests/rule_based_toolchain/testdata/multiple2")

@@ -102,6 +102,7 @@ bzl_library(
         "//cc/private:paths",
         "//cc/toolchains/impl:args_utils",
         "//cc/toolchains/impl:collect",
+        "//cc/toolchains/impl:legacy_converter",
         "//cc/toolchains/impl:nested_args",
         "@bazel_skylib//rules/directory:providers",
     ],

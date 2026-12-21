@@ -175,6 +175,7 @@ bzl_library(
     deps = [
         ":args_utils",
         ":collect",
+        "//cc:action_names",
         "//cc/toolchains:cc_toolchain_info",
     ],
 )

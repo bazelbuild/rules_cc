@@ -237,6 +237,13 @@ def finalize_link_action(
 
     if link_type.linker_or_archiver == USE_ARCHIVER:
         linker_files = cc_toolchain._ar_files
+    elif action_name in cc_toolchain._linker_files_by_action:
+        linker_files = depset(transitive = [
+            files
+            for required, excluded, files in cc_toolchain._linker_files_by_action[action_name]
+            if all([feature_configuration.is_enabled(f) for f in required]) and
+               not any([feature_configuration.is_enabled(f) for f in excluded])
+        ])
     else:
         linker_files = cc_toolchain._linker_files
 

@@ -22,6 +22,7 @@ load(
     "collect_files",
     "collect_provider",
 )
+load("//cc/toolchains/impl:legacy_converter.bzl", "convert_feature_constraint")
 load(
     "//cc/toolchains/impl:nested_args.bzl",
     "NESTED_ARGS_ATTRS",
@@ -103,6 +104,7 @@ def _cc_args_impl(ctx):
         label = ctx.label,
         actions = actions,
         requires_any_of = tuple(requires),
+        legacy_with_features = tuple([convert_feature_constraint(c) for c in requires]),
         nested = nested,
         env = env,
         files = files,

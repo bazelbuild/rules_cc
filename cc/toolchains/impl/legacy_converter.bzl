@@ -58,10 +58,7 @@ def convert_args(args, strip_actions = False):
         struct(flag_sets = List[flag_set], env_sets = List[env_sets])
     """
     actions = _convert_actions(args.actions)
-    with_features = [
-        convert_feature_constraint(fc)
-        for fc in args.requires_any_of
-    ]
+    with_features = list(args.legacy_with_features)
 
     flag_sets = []
     if args.nested != None:
