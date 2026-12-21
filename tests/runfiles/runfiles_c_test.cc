@@ -567,6 +567,21 @@ TEST(RunfilesCTest, IsAbsolute) {
 
 TEST(RunfilesCTest, FreeNullIsNoOp) { rf_free(nullptr); }
 
+TEST(RunfilesCTest, EnvVarIndexOutOfRange) {
+  unique_ptr<MockFile> mf(MockFile::Create(
+      "foo" LINE_AS_STRING() ".runfiles_manifest", {"a/b c/d"}));
+  ASSERT_TRUE(mf != nullptr);
+  char err[256] = {0};
+  rf_runfiles* rf = MakeFromManifest(mf->Path(), err);
+  ASSERT_NE(rf, nullptr) << err;
+  EXPECT_EQ(rf_env_var_key(-1), nullptr);
+  EXPECT_EQ(rf_env_var_key(rf_env_vars_count()), nullptr);
+  EXPECT_EQ(rf_env_var_value(rf, -1), nullptr);
+  EXPECT_EQ(rf_env_var_value(rf, rf_env_vars_count()), nullptr);
+  EXPECT_EQ(rf_env_var_value(nullptr, 0), nullptr);
+  rf_free(rf);
+}
+
 TEST(RunfilesCTest, CreateFromEnvReadsRunfilesVariables) {
   unique_ptr<MockFile> mf(MockFile::Create(
       "foo" LINE_AS_STRING() ".runfiles_manifest", {"a/b c/d"}));
