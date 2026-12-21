@@ -61,11 +61,11 @@ def convert_args(args, strip_actions = False):
     with_features = list(args.legacy_with_features)
 
     flag_sets = []
-    if args.nested != None:
+    if args.legacy_flag_group != None:
         flag_sets.append(legacy_flag_set(
             actions = [] if strip_actions else actions,
             with_features = with_features,
-            flag_groups = [args.nested.legacy_flag_group],
+            flag_groups = [args.legacy_flag_group],
         ))
 
     env_sets = []

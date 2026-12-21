@@ -157,10 +157,9 @@ _ArgsFactory = generate_factory(
         actions = ProviderDepset(_ActionTypeFactory),
         env = _EnvInfoFactory.factory,
         files = _subjects.depset_file,
-        # Use .factory so it's not inlined.
-        nested = optional_subject(_NestedArgsFactory.factory),
         requires_any_of = ProviderSequence(_FeatureConstraintFactory),
         legacy_with_features = _subjects.collection,
+        legacy_flag_group = optional_subject(unknown_subject),
         allowlist_include_directories = _FakeDirectoryDepset,
         allowlist_absolute_include_directories = ProviderDepset(_subjects.str),
     ),

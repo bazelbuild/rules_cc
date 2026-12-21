@@ -116,7 +116,7 @@ ArgsInfo = provider(
         "actions": "(depset[ActionTypeInfo]) The set of actions this is associated with",
         "requires_any_of": "(Sequence[FeatureConstraintInfo]) This will be enabled if any of the listed predicates are met. Equivalent to with_features",
         "legacy_with_features": "Feature name constraints shared by argument conversion and input selection.",
-        "nested": "(Optional[NestedArgsInfo]) The args expand. Equivalent to a flag group.",
+        "legacy_flag_group": "(Optional[flag_group]) The validated flag group, if this argument contributes flags.",
         "files": "(depset[File]) Files required for the args",
         "env": "(EnvInfo) Environment variables to apply",
         "allowlist_include_directories": "(depset[DirectoryInfo]) Include directories implied by these arguments that should be allowlisted in Bazel's include checker",
