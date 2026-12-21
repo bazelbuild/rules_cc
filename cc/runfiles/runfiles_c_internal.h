@@ -20,7 +20,6 @@
 #define RULES_CC_CC_RUNFILES_RUNFILES_C_INTERNAL_H_
 
 #include <stddef.h>
-#include <stdio.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,16 +40,15 @@ typedef enum {
 /// Number of entries reported by rf_env_vars_count.
 #define RF_NUM_ENV_VARS 3
 
-/// @param path UTF-8 filesystem path.
+/// @param path Filesystem path.
 /// @return 1 if @p path can be opened for reading, else 0.
 int rf_is_readable_file(const char* path);
 
-/// @param path UTF-8 filesystem path.
+/// @param path Filesystem path.
 /// @return 1 if @p path is a directory, else 0.
 int rf_is_directory(const char* path);
 
-/// Reads an environment variable. On Windows the value is read with
-/// GetEnvironmentVariableW and converted to UTF-8.
+/// Reads an environment variable.
 ///
 /// @param alloc Allocator for the result, or `NULL` for libc malloc.
 /// @param name ASCII variable name.
@@ -59,13 +57,6 @@ int rf_is_directory(const char* path);
 /// @return RF_OK, or RF_ERR_ALLOC if the copy could not be allocated.
 rf_status rf_getenv_alloc(const struct rf_allocator* alloc, const char* name,
                           char** out);
-
-/// fopen that accepts a UTF-8 path on every platform.
-///
-/// @param path UTF-8 file path.
-/// @param mode fopen mode string.
-/// @return Open stream, or `NULL` on failure.
-FILE* rf_fopen_utf8(const char* path, const char* mode);
 
 /// @param path Path to validate; may be `NULL`.
 /// @return 1 if @p path is acceptable to rf_rlocation: non-empty, not

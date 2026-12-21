@@ -13,8 +13,12 @@
 // limitations under the License.
 
 // Ask for the POSIX declarations (getc_unlocked) that strict ISO C mode
-// hides. Must precede the first include.
-#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+// hides, and keep MSVC from flagging fopen. Must precede the first include.
+#if defined(_WIN32)
+#if !defined(_CRT_SECURE_NO_WARNINGS)
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+#elif !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
 
@@ -135,86 +139,6 @@ static void rf_set_err(char* err, size_t err_len, const char* fmt, ...) {
 static const char kErrOutOfMemory[] =
     "ERROR: out of memory while loading runfiles";
 
-#ifdef _WIN32
-// Converts UTF-8 to UTF-16.
-//
-// @param utf8 NUL-terminated UTF-8 string, or NULL.
-// @param stack_buf Buffer used when the result fits.
-// @param stack_cap Capacity of stack_buf in wchar_t.
-// @return stack_buf, or a malloc'd buffer the caller frees, or NULL on
-//   invalid UTF-8 or allocation failure.
-static wchar_t* rf_utf8_to_wide(const char* utf8, wchar_t* stack_buf,
-                                size_t stack_cap) {
-  if (!utf8) return NULL;
-  int n = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, NULL, 0);
-  if (n <= 0) return NULL;
-  wchar_t* w = ((size_t)n <= stack_cap)
-                   ? stack_buf
-                   : (wchar_t*)malloc((size_t)n * sizeof(wchar_t));
-  if (!w) return NULL;
-  if (MultiByteToWideChar(CP_UTF8, 0, utf8, -1, w, n) <= 0) {
-    if (w != stack_buf) free(w);
-    return NULL;
-  }
-  return w;
-}
-
-// Converts UTF-16 to UTF-8. The heap fallback uses `alloc` because the
-// result may be handed to callers of rf_getenv_alloc.
-//
-// @param wide NUL-terminated UTF-16 string, or NULL.
-// @param stack_buf Buffer used when the result fits; may be NULL with
-//   stack_cap 0 to force a heap result.
-// @param stack_cap Capacity of stack_buf in bytes.
-// @param alloc Allocator for the heap fallback, or NULL for libc malloc.
-// @return stack_buf, or a buffer the caller frees with alloc, or NULL on
-//   invalid input or allocation failure.
-static char* rf_wide_to_utf8(const wchar_t* wide, char* stack_buf,
-                             size_t stack_cap, const rf_allocator* alloc) {
-  if (!wide) return NULL;
-  int n = WideCharToMultiByte(CP_UTF8, 0, wide, -1, NULL, 0, NULL, NULL);
-  if (n <= 0) return NULL;
-  char* s;
-  if ((size_t)n <= stack_cap) {
-    s = stack_buf;
-  } else if (alloc) {
-    s = (char*)rf_a_malloc(alloc, (size_t)n);
-  } else {
-    s = (char*)malloc((size_t)n);
-  }
-  if (!s) return NULL;
-  if (WideCharToMultiByte(CP_UTF8, 0, wide, -1, s, n, NULL, NULL) <= 0) {
-    if (s != stack_buf) {
-      if (alloc) {
-        rf_a_free(alloc, s);
-      } else {
-        free(s);
-      }
-    }
-    return NULL;
-  }
-  return s;
-}
-#endif  // _WIN32
-
-FILE* rf_fopen_utf8(const char* path, const char* mode) {
-#ifdef _WIN32
-  wchar_t stack_path[1024];
-  wchar_t stack_mode[16];
-  wchar_t* wpath =
-      rf_utf8_to_wide(path, stack_path, sizeof(stack_path) / sizeof(wchar_t));
-  if (!wpath) return NULL;
-  wchar_t* wmode =
-      rf_utf8_to_wide(mode, stack_mode, sizeof(stack_mode) / sizeof(wchar_t));
-  FILE* f = wmode ? _wfopen(wpath, wmode) : NULL;
-  if (wpath != stack_path) free(wpath);
-  if (wmode && wmode != stack_mode) free(wmode);
-  return f;
-#else
-  return fopen(path, mode);
-#endif
-}
-
 int rf_is_absolute(const char* path) {
   if (!path || !path[0]) return 0;
   char c = path[0];
@@ -226,7 +150,7 @@ int rf_is_absolute(const char* path) {
 }
 
 int rf_is_readable_file(const char* path) {
-  FILE* f = rf_fopen_utf8(path, "r");
+  FILE* f = fopen(path, "r");
   if (f) {
     fclose(f);
     return 1;
@@ -236,12 +160,7 @@ int rf_is_readable_file(const char* path) {
 
 int rf_is_directory(const char* path) {
 #ifdef _WIN32
-  wchar_t stack[1024];
-  wchar_t* wpath =
-      rf_utf8_to_wide(path, stack, sizeof(stack) / sizeof(wchar_t));
-  if (!wpath) return 0;  // OOM or bad UTF-8: treat as not-a-directory
-  DWORD attrs = GetFileAttributesW(wpath);
-  if (wpath != stack) free(wpath);
+  DWORD attrs = GetFileAttributesA(path);
   return (attrs != INVALID_FILE_ATTRIBUTES) &&
          (attrs & FILE_ATTRIBUTE_DIRECTORY);
 #else
@@ -255,33 +174,18 @@ rf_status rf_getenv_alloc(const struct rf_allocator* alloc, const char* name,
   if (!alloc) alloc = &g_libc_allocator;
   *out = NULL;
 #ifdef _WIN32
-  // Env-var names are ASCII, so widening each byte yields UTF-16.
-  wchar_t wname[128];
-  size_t i;
-  for (i = 0; name[i] && i < sizeof(wname) / sizeof(wchar_t) - 1; i++) {
-    wname[i] = (wchar_t)(unsigned char)name[i];
+  DWORD size = GetEnvironmentVariableA(name, NULL, 0);
+  if (size == 0) return RF_OK;
+  char* value = (char*)rf_a_malloc(alloc, size);
+  if (!value) return RF_ERR_ALLOC;
+  DWORD written = GetEnvironmentVariableA(name, value, size);
+  if (written == 0 || written >= size) {
+    // The variable changed between the two calls; report it as unset.
+    rf_a_free(alloc, value);
+    return RF_OK;
   }
-  if (name[i]) return RF_OK;  // name too long for the stack buffer: unset
-  wname[i] = L'\0';
-
-  DWORD wsize = GetEnvironmentVariableW(wname, NULL, 0);
-  if (wsize == 0) return RF_OK;
-
-  wchar_t stack_val[1024];
-  wchar_t* wval = stack_val;
-  if ((size_t)wsize > sizeof(stack_val) / sizeof(wchar_t)) {
-    wval = (wchar_t*)rf_a_malloc(alloc, (size_t)wsize * sizeof(wchar_t));
-    if (!wval) return RF_ERR_ALLOC;
-  }
-  DWORD written = GetEnvironmentVariableW(wname, wval, wsize);
-  rf_status status = RF_OK;
-  if (written > 0 && written < wsize) {
-    // NULL stack buffer forces heap allocation via alloc.
-    *out = rf_wide_to_utf8(wval, NULL, 0, alloc);
-    if (!*out) status = RF_ERR_ALLOC;
-  }
-  if (wval != stack_val) rf_a_free(alloc, wval);
-  return status;
+  *out = value;
+  return RF_OK;
 #else
   const char* v = getenv(name);
   if (!v) return RF_OK;
@@ -647,7 +551,7 @@ rf_status rf_repo_mapping_split_line(const char* line, size_t line_len,
 // Parses a manifest, calling on_entry for each line until a blank line or
 // EOF.
 //
-// @param path UTF-8 manifest path.
+// @param path Manifest path.
 // @param on_entry Receives each unescaped key/value; the pointers are only
 //   valid during the call. Returning non-zero aborts the parse.
 // @param userdata Passed to on_entry.
@@ -663,7 +567,7 @@ static rf_status rf_parse_manifest_into(
                     const char* value, size_t value_len),
     void* userdata, char* error_buf, size_t error_buf_len,
     const rf_allocator* a) {
-  FILE* f = rf_fopen_utf8(path, "r");
+  FILE* f = fopen(path, "r");
   if (!f) {
     rf_set_err(error_buf, error_buf_len,
                "ERROR: cannot open runfiles manifest \"%s\"", path);
@@ -731,7 +635,7 @@ static rf_status rf_parse_manifest_into(
 // Parses a `_repo_mapping` file, calling on_entry for each line until a
 // blank line or EOF. A missing file is not an error.
 //
-// @param path UTF-8 file path.
+// @param path File path.
 // @param on_entry Receives each entry's fields; the pointers are only valid
 //   during the call. Returning non-zero aborts the parse.
 // @param userdata Passed to on_entry.
@@ -748,7 +652,7 @@ static rf_status rf_parse_repo_mapping_into(
                     size_t source_len, const char* target, size_t target_len),
     void* userdata, char* error_buf, size_t error_buf_len,
     const rf_allocator* a) {
-  FILE* f = rf_fopen_utf8(path, "r");
+  FILE* f = fopen(path, "r");
   if (!f) return RF_OK;
 
   char* line = NULL;
