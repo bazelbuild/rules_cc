@@ -75,6 +75,7 @@ The full API is in [`cc/runfiles/runfiles.h`](../cc/runfiles/runfiles.h):
 cc_binary(
     name = "my_binary",
     srcs = ["my_binary.c"],
+    local_defines = ['SOURCE_REPOSITORY=\\"%s\\"' % repo_name()],
     deps = ["@rules_cc//cc/runfiles:runfiles_c"],
 )
 ```
@@ -87,8 +88,7 @@ cc_binary(
 int main(int argc, char** argv) {
   char err[256];
   rf_runfiles* rf = rf_create_from_env(/*alloc=*/NULL, argv[0],
-                                       BAZEL_CURRENT_REPOSITORY, err,
-                                       sizeof(err));
+                                       SOURCE_REPOSITORY, err, sizeof(err));
   if (!rf) {
     fputs(err, stderr);
     return 1;
@@ -116,6 +116,12 @@ int main(int argc, char** argv) {
   return 0;
 }
 ```
+
+`SOURCE_REPOSITORY` is the canonical name of the repository containing the
+target, the same value C++ targets get as `BAZEL_CURRENT_REPOSITORY`. With
+Bazel 9 or newer, depending on the C library defines
+`BAZEL_CURRENT_REPOSITORY` as well and the `local_defines` line is not
+needed. Older Bazel versions only define it for the C++ library.
 
 The three constructors mirror the C++ ones and look at the same inputs:
 

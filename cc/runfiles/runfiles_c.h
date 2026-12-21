@@ -18,10 +18,12 @@
 /// @code
 ///   #include "rules_cc/cc/runfiles/runfiles_c.h"
 ///
+///   #include <stdio.h>
+///
 ///   int main(int argc, char** argv) {
 ///     char err[256];
-///     rf_runfiles* rf = rf_create_from_env(NULL, argv[0],
-///                                          BAZEL_CURRENT_REPOSITORY,
+///     // The target defines SOURCE_REPOSITORY; see docs/runfiles.md.
+///     rf_runfiles* rf = rf_create_from_env(NULL, argv[0], SOURCE_REPOSITORY,
 ///                                          err, sizeof(err));
 ///     if (!rf) { fputs(err, stderr); return 1; }
 ///
