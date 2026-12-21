@@ -22,6 +22,7 @@
 
 #include <stdarg.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -357,12 +358,16 @@ static const char kUnderscoreManifest[] = "_manifest";
 // @param cap In/out capacity in bytes; unchanged on failure.
 // @param need Required capacity in bytes, including the NUL.
 // @param alloc Allocator for realloc.
-// @return 1 on success, 0 on allocation failure.
+// @return 1 on success, 0 on allocation failure or if the capacity would
+//   overflow.
 static int rf_buf_grow(char** buf, size_t* cap, size_t need,
                        const rf_allocator* alloc) {
   if (*cap >= need) return 1;
   size_t nc = *cap ? *cap : 128;
-  while (nc < need) nc *= 2;
+  while (nc < need) {
+    if (nc > SIZE_MAX / 2) return 0;
+    nc *= 2;
+  }
   char* np = (char*)rf_a_realloc(alloc, *buf, nc);
   if (!np) return 0;
   *buf = np;
@@ -551,7 +556,7 @@ rf_status rf_paths_from(const char* argv0, const char* runfiles_manifest_file,
 // @param at_eof Receives 1 if nothing was read because the stream is at end
 //   of file, else 0.
 // @return RF_OK; RF_ERR_IO on a read error; RF_ERR_ALLOC on allocation
-//   failure.
+//   failure or if the line is too long to buffer.
 static rf_status rf_read_line(FILE* f, char** line_buf, size_t* line_cap,
                               const rf_allocator* a, size_t* out_len,
                               int* at_eof) {
@@ -570,6 +575,7 @@ static rf_status rf_read_line(FILE* f, char** line_buf, size_t* line_cap,
   for (;;) {
     // Need room for one more byte plus a NUL terminator.
     if (used + 2 >= *line_cap) {
+      if (*line_cap > SIZE_MAX / 2) return RF_ERR_ALLOC;
       size_t new_cap = *line_cap ? *line_cap * 2 : RF_LINE_INITIAL;
       char* np = (char*)rf_a_realloc(a, *line_buf, new_cap);
       if (!np) return RF_ERR_ALLOC;
@@ -903,6 +909,8 @@ static int rf_build_manifest_cb(void* userdata, const char* key, size_t klen,
   const rf_allocator* a = &rf->alloc;
 
   if (rf->manifest_count >= rf->manifest_capacity) {
+    if (rf->manifest_capacity > SIZE_MAX / 2 / sizeof(rf_manifest_entry))
+      return 1;
     size_t nc = rf->manifest_capacity ? rf->manifest_capacity * 2
                                       : RF_MANIFEST_INITIAL_CAPACITY;
     rf_manifest_entry* nr = (rf_manifest_entry*)rf_a_realloc(
@@ -942,6 +950,7 @@ static int rf_build_repo_map_cb(void* userdata, const char* ta, size_t ta_len,
   const rf_allocator* a = &rf->alloc;
 
   if (rf->repo_map_count >= rf->repo_map_capacity) {
+    if (rf->repo_map_capacity > SIZE_MAX / 2 / sizeof(rf_repo_entry)) return 1;
     size_t nc = rf->repo_map_capacity ? rf->repo_map_capacity * 2
                                       : RF_REPO_MAP_INITIAL_CAPACITY;
     rf_repo_entry* nr = (rf_repo_entry*)rf_a_realloc(
