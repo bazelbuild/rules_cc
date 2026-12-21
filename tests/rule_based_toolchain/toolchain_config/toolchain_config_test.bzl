@@ -27,6 +27,9 @@ load(
     legacy_tool = "tool",
     legacy_tool_path = "tool_path",  # buildifier: disable=deprecated-function
 )
+load("//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("//cc/common:cc_common.bzl", "cc_common")
+load("//cc/common:cc_helper.bzl", "cc_helper")
 load("//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
 load("//cc/toolchains:cc_toolchain_info.bzl", "ActionTypeInfo", "ToolchainConfigInfo")
 load("//cc/toolchains:legacy_file_group.bzl", "LEGACY_FILE_GROUPS")
@@ -437,6 +440,21 @@ TESTS = {
     "rules_based_cc_toolchain_generated_config_has_same_values_test": _rules_based_cc_toolchain_generated_config_has_same_values_test,
 }
 
+def _strip_impl(ctx):
+    # Call the downstream helper directly. Native cc_binary uses Bazel's own implementation.
+    toolchain = find_cc_toolchain(ctx)
+    features = cc_common.configure_features(ctx = ctx, cc_toolchain = toolchain)
+    out = ctx.actions.declare_file(ctx.label.name + ".stripped")
+    cc_helper.create_strip_action(ctx, toolchain, ctx.fragments.cpp, ctx.file.src, out, features)
+    return [DefaultInfo(files = depset([out]))]
+
+strip_binary = rule(
+    implementation = _strip_impl,
+    attrs = {"src": attr.label(allow_single_file = True, mandatory = True)},
+    fragments = ["cpp"],
+    toolchains = use_cc_toolchain(),
+)
+
 def action_files_tests():
     """Checks the toolchain files of actions built from the same feature configuration."""
     analysis_test(
@@ -453,9 +471,13 @@ def action_files_tests():
             "strip": "//cc/toolchains/actions:strip",
         },
     )
-    if not bazel_features.cc.supports_starlarkified_toolchains:
-        return
-    for target, impl in [("link_target", _link_files_test_impl), ("archive_target", _archive_files_test_impl)]:
+    tests = [("strip_target", _strip_files_test_impl)]
+    if bazel_features.cc.supports_starlarkified_toolchains:
+        tests.extend([
+            ("link_target", _link_files_test_impl),
+            ("archive_target", _archive_files_test_impl),
+        ])
+    for target, impl in tests:
         analysis_test(
             name = target + "_files_test",
             impl = impl,
@@ -463,10 +485,18 @@ def action_files_tests():
             config_settings = {"//command_line_option:extra_toolchains": "//tests/rule_based_toolchain/toolchain_config:action_registration"},
         )
 
+def _strip_files_test_impl(env, target):
+    strip = env.expect.that_target(target).action_named("CcStrip")
+    if bazel_features.cc.supports_starlarkified_toolchains:
+        _check_data_only_args(strip)
+    else:
+        # Native CcToolchainInfo exposes the complete legacy strip group.
+        strip.inputs().contains("tests/rule_based_toolchain/testdata/file2")
+        strip.inputs().contains("tests/rule_based_toolchain/testdata/multiple1")
+
 def _link_files_test_impl(env, target):
     binary = env.expect.that_target(target)
     _check_enabled_args(binary.action_named("CppLink"))
-    _check_data_only_args(binary.action_named("CcStrip"))
     backend = binary.action_named("CcLtoBackendCompile")
     _check_data_only_args(backend)
     backend.inputs().not_contains("tests/rule_based_toolchain/testdata/subdir3/file_baz")

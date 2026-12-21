@@ -31,7 +31,7 @@ step process:
 """
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
-load("//cc/common:cc_helper_internal.bzl", "should_create_per_object_debug_info")
+load("//cc/common:cc_helper_internal.bzl", "files_for_action", "should_create_per_object_debug_info")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
 load("//cc/private/rules_impl:native_cc_common.bzl", _cc_common_internal = "native_cc_common")
@@ -291,7 +291,8 @@ def setup_common_lto_variables(
 
     # All backends in this link use the same toolchain files. Legacy toolchains
     # can omit headers because the bitcode is already preprocessed.
-    backend_files = cc_toolchain._files_for_action(
+    backend_files = files_for_action(
+        cc_toolchain,
         "lto-backend",
         feature_configuration,
         cc_toolchain._compiler_files_without_includes or cc_toolchain._compiler_files,

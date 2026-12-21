@@ -18,6 +18,7 @@ load("//cc:action_names.bzl", "ACTION_NAMES")
 load("//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/common:cc_helper.bzl", "artifact_category")
+load("//cc/common:cc_helper_internal.bzl", "files_for_action")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
@@ -106,7 +107,7 @@ def _archive_objects(*, name, actions, cc_toolchain, feature_configuration, obje
         env = env,
         execution_requirements = {k: "" for k in execution_requirements_keys},
         inputs = depset(transitive = [
-            cc_toolchain._files_for_action(ACTION_NAMES.cpp_link_static_library, feature_configuration, cc_toolchain.all_files),
+            files_for_action(cc_toolchain, ACTION_NAMES.cpp_link_static_library, feature_configuration, cc_toolchain.all_files),
             objects,
         ]),
         outputs = [static_library],
@@ -153,7 +154,7 @@ def _validate_static_library(*, name, actions, cc_toolchain, feature_configurati
         inputs = depset(
             direct = [static_library],
             transitive = [
-                cc_toolchain._files_for_action(ACTION_NAMES.validate_static_library, feature_configuration, cc_toolchain.all_files),
+                files_for_action(cc_toolchain, ACTION_NAMES.validate_static_library, feature_configuration, cc_toolchain.all_files),
             ],
         ),
         outputs = [validation_output],

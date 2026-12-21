@@ -34,6 +34,28 @@ CPP_SOURCE_TYPE_SOURCE = "SOURCE"
 CPP_SOURCE_TYPE_CLIF_INPUT_PROTO = "CLIF_INPUT_PROTO"
 CC_RUNTIMES_TOOLCHAIN_TYPE = _CC_RUNTIMES_TOOLCHAIN_TYPE
 
+def files_for_action(cc_toolchain, action_name, feature_configuration, fallback):
+    """Selects toolchain inputs for a configured action.
+
+    Args:
+        cc_toolchain: The toolchain or its attributes during toolchain construction.
+        action_name: The action whose tool and arguments are used.
+        feature_configuration: The resolved features for this action.
+        fallback: The original file group for native or unmapped actions.
+
+    Returns:
+        A depset of files.
+    """
+    groups = getattr(cc_toolchain, "_files_by_action", {}).get(action_name)
+    if not groups:
+        return fallback
+    return depset(transitive = [
+        files
+        for required, excluded, files in groups
+        if all([feature_configuration.is_enabled(f) for f in required]) and
+           not any([feature_configuration.is_enabled(f) for f in excluded])
+    ])
+
 def get_cc_runtimes(ctx, is_library):
     """Returns the list of C++ runtime dependency targets for the rule.
 

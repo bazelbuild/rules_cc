@@ -22,6 +22,7 @@ load("//cc/private/rules_impl:objc_common.bzl", "objc_common")
 load(":cc_common.bzl", "cc_common")
 load(
     ":cc_helper_internal.bzl",
+    "files_for_action",
     "get_relative_path",
     "is_versioned_shared_library_extension_valid",
     "path_contains_up_level_references",
@@ -474,7 +475,7 @@ def _generate_def_file(ctx, def_parser, object_files, dll_name, cc_toolchain, fe
         inputs = depset(
             direct = object_files,
             transitive = [
-                cc_toolchain._files_for_action(ACTION_NAMES.generate_def_file, feature_configuration, cc_toolchain.all_files),
+                files_for_action(cc_toolchain, ACTION_NAMES.generate_def_file, feature_configuration, cc_toolchain.all_files),
             ],
         )
 
@@ -630,7 +631,7 @@ def _create_strip_action(ctx, cc_toolchain, cpp_config, input, output, feature_c
     ctx.actions.run(
         inputs = depset(
             direct = [input],
-            transitive = [cc_toolchain._files_for_action(ACTION_NAMES.strip, feature_configuration, cc_toolchain._strip_files)],
+            transitive = [files_for_action(cc_toolchain, ACTION_NAMES.strip, feature_configuration, cc_toolchain._strip_files)],
         ),
         outputs = [output],
         use_default_shell_env = True,

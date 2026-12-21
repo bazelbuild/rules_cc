@@ -142,18 +142,6 @@ def _attributes(ctx):
             for name, groups in toolchain_config_info.files_by_action.items()
         }
 
-    def files_for_action(action_name, feature_configuration, fallback):
-        # Legacy toolchains and actions without a tool mapping keep their original inputs.
-        groups = files_by_action.get(action_name)
-        if not groups:
-            return fallback
-        return depset(transitive = [
-            files
-            for required, excluded, files in groups
-            if all([feature_configuration.is_enabled(f) for f in required]) and
-               not any([feature_configuration.is_enabled(f) for f in excluded])
-        ])
-
     return struct(
         supports_param_files = ctx.attr.supports_param_files,
         runtime_solib_dir_base = "_solib__" + cc_common.escape_label(label = ctx.label),
@@ -173,7 +161,7 @@ def _attributes(ctx):
         module_map_artifact = _single_file(ctx, "module_map"),
         all_files_including_libc = depset(transitive = [all_files, libc]),
         zipper = ctx.file._zipper,
-        files_for_action = files_for_action,
+        _files_by_action = files_by_action,
         linker_files = _full_inputs_for_link(ctx, linker_files, libc),
         cc_toolchain_label = ctx.label,
         compiler_files_without_includes = _files(ctx, "compiler_files_without_includes"),

@@ -18,6 +18,7 @@ load("//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
 load("//cc/private:visibility.bzl", "PUBLIC_IF_NOT_GOOGLE")
 load(":cc_common.bzl", "cc_common")
 load(":cc_helper.bzl", "linker_mode")
+load(":cc_helper_internal.bzl", "files_for_action")
 
 visibility(PUBLIC_IF_NOT_GOOGLE)
 
@@ -85,7 +86,7 @@ def create_debug_packager_actions(
     # Match the legacy tool path precedence in _new_dwp_action.
     dwp_files = cc_toolchain._dwp_files
     if not cc_toolchain._tool_paths.get("dwp"):
-        dwp_files = cc_toolchain._files_for_action(ACTION_NAMES.dwp, feature_configuration, dwp_files)
+        dwp_files = files_for_action(cc_toolchain, ACTION_NAMES.dwp, feature_configuration, dwp_files)
     packager = _create_intermediate_dwp_packagers(
         ctx,
         dwp_output,

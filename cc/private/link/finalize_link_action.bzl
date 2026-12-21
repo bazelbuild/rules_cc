@@ -14,6 +14,7 @@
 """Common functions that create C++ link and LTO indexing action."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
+load("//cc/common:cc_helper_internal.bzl", "files_for_action")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/common:semantics.bzl", "semantics")
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
@@ -235,7 +236,8 @@ def finalize_link_action(
             action_name = action_name,
         )
 
-    linker_files = cc_toolchain._files_for_action(
+    linker_files = files_for_action(
+        cc_toolchain,
         action_name,
         feature_configuration,
         cc_toolchain._ar_files if link_type.linker_or_archiver == USE_ARCHIVER else cc_toolchain._linker_files,

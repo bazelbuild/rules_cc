@@ -21,6 +21,7 @@ rely on this. Pass the flag --experimental_starlark_cc_import
 load("//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/common:cc_helper.bzl", "cc_helper")
+load("//cc/common:cc_helper_internal.bzl", "files_for_action")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/common:semantics.bzl", "semantics")
@@ -88,7 +89,7 @@ def _create_archive_action(
         inputs = depset(
             direct = object_files,
             transitive = [
-                cc_toolchain._files_for_action(CPP_LINK_STATIC_LIBRARY_ACTION_NAME, feature_configuration, cc_toolchain.all_files),
+                files_for_action(cc_toolchain, CPP_LINK_STATIC_LIBRARY_ACTION_NAME, feature_configuration, cc_toolchain.all_files),
             ],
         ),
         use_default_shell_env = True,

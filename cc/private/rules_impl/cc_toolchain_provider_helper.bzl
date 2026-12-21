@@ -18,7 +18,7 @@ load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//cc:action_names.bzl", "ACTION_NAMES")
 load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/common:cc_helper.bzl", "cc_helper")
-load("//cc/common:cc_helper_internal.bzl", "get_relative_path")
+load("//cc/common:cc_helper_internal.bzl", "files_for_action", "get_relative_path")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/rules_impl/fdo:fdo_context.bzl", "create_fdo_context")
 load(":cc_toolchain_info.bzl", "CcToolchainInfo")
@@ -183,7 +183,7 @@ def get_cc_toolchain_provider(ctx, attributes):
 
     fdo_context = create_fdo_context(
         llvm_profdata = cc_helper.tool_path(tool_paths, "llvm-profdata", feature_configuration, ACTION_NAMES.llvm_profdata),
-        all_files = attributes.files_for_action(ACTION_NAMES.llvm_profdata, feature_configuration, attributes.all_files),
+        all_files = files_for_action(attributes, ACTION_NAMES.llvm_profdata, feature_configuration, attributes.all_files),
         zipper = attributes.zipper,
         cc_toolchain_config_info = toolchain_config_info,
         coverage_enabled = ctx.configuration.coverage_enabled,
@@ -284,7 +284,7 @@ def get_cc_toolchain_provider(ctx, attributes):
         as_files = attributes.as_files,
         ar_files = attributes.ar_files,
         linker_files = attributes.linker_files,
-        files_for_action = attributes.files_for_action,
+        files_by_action = attributes._files_by_action,
         if_so_builder = attributes.if_so_builder,
         dwp_files = attributes.dwp_files,
         coverage_files = attributes.coverage_files,
