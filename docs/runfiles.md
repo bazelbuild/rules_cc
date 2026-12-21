@@ -134,7 +134,8 @@ including on allocation failure.
 `rf_rlocation` writes into a caller-owned buffer. On
 `RF_RLOCATION_BUF_TOO_SMALL` the buffer is untouched and `*needed` holds
 the required length excluding the NUL terminator. Passing `buf = NULL` and
-`buf_cap = 0` queries the size without writing.
+`buf_cap = 0` queries the size without writing. `buf` must not overlap
+`path` or `source_repository`.
 
 ### Custom allocator
 

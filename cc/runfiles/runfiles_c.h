@@ -156,7 +156,8 @@ void rf_free(rf_runfiles* rf);
 /// @param source_repository Overrides the handle's default. `NULL` uses the
 ///   default; `""` is the main repository.
 /// @param buf Receives the NUL-terminated result on #RF_RLOCATION_OK. May be
-///   `NULL` with @p buf_cap `0` to query the required size.
+///   `NULL` with @p buf_cap `0` to query the required size. Must not overlap
+///   @p path or @p source_repository.
 /// @param buf_cap Size of @p buf.
 /// @param needed Optional. Set to the result length (excluding the NUL) on
 ///   #RF_RLOCATION_OK and #RF_RLOCATION_BUF_TOO_SMALL, and to `0` otherwise.
