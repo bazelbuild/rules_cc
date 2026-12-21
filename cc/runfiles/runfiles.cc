@@ -67,8 +67,6 @@ shared_ptr<rf_runfiles> Own(rf_runfiles* handle, const char* err,
 
 }  // namespace
 
-Runfiles::~Runfiles() = default;
-
 Runfiles* Runfiles::Create(const string& argv0,
                            const string& runfiles_manifest_file,
                            const string& runfiles_dir,

@@ -79,7 +79,7 @@ namespace runfiles {
 /// library in `runfiles_c.h`.
 class Runfiles {
  public:
-  virtual ~Runfiles();
+  virtual ~Runfiles() = default;
 
   /// Creates an instance for a `cc_test` from `RUNFILES_MANIFEST_FILE` and
   /// `TEST_SRCDIR`, with the main repository as default source repository.
