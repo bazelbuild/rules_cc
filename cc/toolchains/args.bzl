@@ -104,7 +104,7 @@ def _cc_args_impl(ctx):
         label = ctx.label,
         actions = actions,
         requires_any_of = tuple(requires),
-        legacy_with_features = tuple([convert_feature_constraint(c) for c in requires]),
+        legacy_with_features = [convert_feature_constraint(c) for c in requires],
         legacy_flag_group = nested.legacy_flag_group if nested != None else None,
         env = env,
         files = files,

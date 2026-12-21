@@ -58,13 +58,12 @@ def convert_args(args, strip_actions = False):
         struct(flag_sets = List[flag_set], env_sets = List[env_sets])
     """
     actions = _convert_actions(args.actions)
-    with_features = list(args.legacy_with_features)
 
     flag_sets = []
     if args.legacy_flag_group != None:
         flag_sets.append(legacy_flag_set(
             actions = [] if strip_actions else actions,
-            with_features = with_features,
+            with_features = args.legacy_with_features,
             flag_groups = [args.legacy_flag_group],
         ))
 
@@ -76,7 +75,7 @@ def convert_args(args, strip_actions = False):
             kwargs["expand_if_available"] = args.env.requires_not_none
         env_sets.append(legacy_env_set(
             actions = actions,
-            with_features = with_features,
+            with_features = args.legacy_with_features,
             env_entries = [
                 legacy_env_entry(
                     key = key,

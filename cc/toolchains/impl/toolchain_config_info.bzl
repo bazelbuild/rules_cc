@@ -131,10 +131,14 @@ def _collect_files_by_action_type(tool_map, features, args):
     # Append to both in declaration order, even when two labels share a name.
     legacy = {action: [tool.runfiles.files] for action, tool in tool_map.items()}
     by_name = {action.name: {((), ()): [tool.runfiles.files]} for action, tool in tool_map.items()}
-    for owner, args_list in [((), args)] + [((ft.name,), ft.args) for ft in features]:
+
+    def collect(args_list, owner = ()):
         for arg in args_list.args:
             if not arg.files:
                 continue
+
+            # Each (required_features, excluded_features) pair is an alternative.
+            # Every alternative requires the owning feature. ((), ()) is unconditional.
             conditions = [
                 (owner + tuple(guard.features), tuple(guard.not_features))
                 for guard in arg.legacy_with_features
@@ -149,6 +153,10 @@ def _collect_files_by_action_type(tool_map, features, args):
                     groups = by_name[action.name]
                     for condition in conditions:
                         groups.setdefault(condition, []).append(arg.files)
+
+    collect(args)
+    for feature in features:
+        collect(feature.args, owner = (feature.name,))
 
     return {
         action: depset(transitive = files)
