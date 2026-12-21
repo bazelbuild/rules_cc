@@ -297,6 +297,14 @@ def _legacy_file_groups_test(env, targets):
         matching.file_basename_equals("multiple1"),
     ]).in_order()
 
+    # The alias is declared before the canonical action. Grouping by label first
+    # would reverse their inputs when both groups are collected by action name.
+    groups = tc.actual.files_by_action[targets.cpp_link_executable[ActionTypeInfo].name]
+    env.expect.that_depset_of_files(depset(transitive = [files for _, _, files in groups])).contains_at_least_predicates([
+        matching.file_basename_equals("file1"),
+        matching.file_basename_equals("file2"),
+    ]).in_order()
+
 def _thin_lto_index_actions_are_linker_files_test(env, _targets):
     env.expect.that_collection(LEGACY_FILE_GROUPS["linker_files"]).contains_at_least([
         Label("//cc/toolchains/actions:lto_index_for_dynamic_library"),

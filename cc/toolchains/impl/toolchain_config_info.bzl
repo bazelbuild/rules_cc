@@ -127,36 +127,33 @@ def _validate_toolchain(self, fail = fail):
         _validate_args(args, known_features, fail = fail)
 
 def _collect_files_by_action_type(tool_map, features, args):
-    # Legacy file groups match action labels and preserve declaration order.
-    # Keep the original depsets intact so native compile action keys stay stable.
-    files_by_action = {action: [((), (), tool.runfiles.files)] for action, tool in tool_map.items()}
-    action_names = {action.name: None for action in tool_map}
+    # Legacy groups match exact action types. Flag expansion matches names.
+    # Append to both in declaration order, even when two labels share a name.
+    legacy = {action: [tool.runfiles.files] for action, tool in tool_map.items()}
+    by_name = {action.name: {((), ()): [tool.runfiles.files]} for action, tool in tool_map.items()}
     for owner, args_list in [((), args)] + [((ft.name,), ft.args) for ft in features]:
         for arg in args_list.args:
             if not arg.files:
                 continue
-            entry = (owner, arg.legacy_with_features, arg.files)
+            conditions = [
+                (owner + tuple(guard.features), tuple(guard.not_features))
+                for guard in arg.legacy_with_features
+            ] or [(owner, ())]
 
-            # Index the action types once per file-bearing argument, sharing the
-            # entry across actions instead of grouping all args by action first.
+            # Index action types once per file-bearing argument at toolchain
+            # analysis time. Keep the original file depsets intact.
             for action in arg.actions.to_list():
-                if action.name in action_names:
-                    files_by_action.setdefault(action, []).append(entry)
-    return files_by_action
-
-def _group_files_by_feature(files_by_action):
-    # Flag expansion matches action names and can evaluate each guard once.
-    by_name = {}
-    for action, groups in files_by_action.items():
-        conditions = by_name.setdefault(action.name, {})
-        for owner, guards, files in groups:
-            if not guards:
-                conditions.setdefault((owner, ()), []).append(files)
-            for guard in guards:
-                key = (owner + tuple(guard.features), tuple(guard.not_features))
-                conditions.setdefault(key, []).append(files)
+                if action in legacy:
+                    legacy[action].append(arg.files)
+                if action.name in by_name:
+                    groups = by_name[action.name]
+                    for condition in conditions:
+                        groups.setdefault(condition, []).append(arg.files)
 
     return {
+        action: depset(transitive = files)
+        for action, files in legacy.items()
+    }, {
         name: [
             (required, excluded, depset(transitive = files))
             for (required, excluded), files in groups.items()
@@ -228,7 +225,7 @@ def toolchain_config_info(label, known_features = [], enabled_features = [], arg
 
     args = collect_args_lists(args, label = label)
     tools = tool_map[ToolConfigInfo].configs
-    files_by_action = _collect_files_by_action_type(tools, features, args)
+    files, files_by_action = _collect_files_by_action_type(tools, features, args)
     allowlist_include_directories = depset(
         transitive = [
             src.allowlist_include_directories
@@ -247,11 +244,8 @@ def toolchain_config_info(label, known_features = [], enabled_features = [], arg
         enabled_features = enabled_features,
         tool_map = tool_map[ToolConfigInfo],
         args = args,
-        files = {
-            action: depset(transitive = [files for _, _, files in files_by_action[action]])
-            for action in tools
-        },
-        files_by_action = _group_files_by_feature(files_by_action),
+        files = files,
+        files_by_action = files_by_action,
         allowlist_include_directories = allowlist_include_directories,
         allowlist_absolute_include_directories = allowlist_absolute_include_directories,
         artifact_name_patterns = _collect_artifact_name_patterns(artifact_name_patterns, fail),
