@@ -118,7 +118,9 @@ static char* rf_a_strdupn(const rf_allocator* a, const char* s, size_t len) {
 // @param err Buffer for the message, or NULL.
 // @param err_len Size of err.
 // @param fmt printf-style format string.
-#if defined(__GNUC__)
+#if defined(__MINGW_PRINTF_FORMAT)
+__attribute__((format(__MINGW_PRINTF_FORMAT, 3, 4)))
+#elif defined(__GNUC__)
 __attribute__((format(printf, 3, 4)))
 #endif
 static void rf_set_err(char* err, size_t err_len, const char* fmt, ...) {
