@@ -8,6 +8,7 @@ load("//cc:cc_binary.bzl", "cc_binary")
 load("//cc:cc_library.bzl", "cc_library")
 load("//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("//cc/common:cc_common.bzl", "cc_common")
+load("//cc/common:cc_helper.bzl", "cc_helper")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/link:create_extra_link_time_library.bzl", "build_libraries", "create_extra_link_time_libraries", "create_extra_link_time_library", "merge_extra_link_time_libraries")  # buildifier: disable=bzl-visibility
 load("//tests/cc/testutil:cc_analysis_test.bzl", "cc_analysis_test")
@@ -20,6 +21,33 @@ def _test_create_linker_input_tuple_flags(env):
     ]:
         linker_input = cc_common.create_linker_input(owner = env.ctx.label, user_link_flags = flags)
         env.expect.that_collection(linker_input.user_link_flags).contains_exactly(["-framework", "Foo", "-framework", "Bar"]).in_order()
+
+def _strip_impl(ctx):
+    # Native cc_binary uses Bazel's own implementation. Exercise the downstream helper directly.
+    toolchain = find_cc_toolchain(ctx)
+    features = cc_common.configure_features(ctx = ctx, cc_toolchain = toolchain)
+    out = ctx.actions.declare_file(ctx.label.name + ".stripped")
+    cc_helper.create_strip_action(ctx, toolchain, ctx.fragments.cpp, ctx.file.src, out, features)
+    return [DefaultInfo(files = depset([out]))]
+
+_strip = rule(
+    implementation = _strip_impl,
+    attrs = {"src": attr.label(allow_single_file = True, mandatory = True)},
+    fragments = ["cpp"],
+    toolchains = use_cc_toolchain(),
+)
+
+def _test_legacy_strip_files(name):
+    util.helper_target(_strip, name = name + "/strip", src = "input.o")
+    cc_analysis_test(
+        name = name,
+        impl = _test_legacy_strip_files_impl,
+        target = name + "/strip",
+    )
+
+def _test_legacy_strip_files_impl(env, target):
+    strip = env.expect.that_target(target).action_named("CcStrip")
+    strip.inputs().contains_predicate(matching.file_basename_equals("everything-multilib-src"))
 
 def _test_same_cc_file_twice(name):
     util.helper_target(
@@ -2296,6 +2324,7 @@ def _test_cross_root_custom_rule_virtual_includes_header_impl(env, targets):
 
 def cc_common_tests(name):
     tests = [
+        _test_legacy_strip_files,
         _test_same_cc_file_twice,
         _test_same_header_file_twice,
         _test_isolated_includes,

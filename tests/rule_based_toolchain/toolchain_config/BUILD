@@ -20,7 +20,7 @@ load("//cc/toolchains/args:sysroot.bzl", "cc_sysroot")
 load("//cc/toolchains/impl:external_feature.bzl", "cc_external_feature")
 load("//cc/toolchains/impl:toolchain_config.bzl", "cc_legacy_file_group", "cc_toolchain_config")
 load("//tests/rule_based_toolchain:analysis_test_suite.bzl", "analysis_test_suite")
-load(":toolchain_config_test.bzl", "TARGETS", "TESTS", "action_files_tests", "action_toolchain", "strip_binary")
+load(":toolchain_config_test.bzl", "TARGETS", "TESTS", "action_files_tests", "action_toolchain")
 
 util.helper_target(
     cc_feature_set,
@@ -467,12 +467,6 @@ util.helper_target(
 util.helper_target(
     cc_static_library,
     name = "archive_target",
-)
-
-util.helper_target(
-    strip_binary,
-    name = "strip_target",
-    src = "source.c",
 )
 
 action_files_tests()
