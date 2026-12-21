@@ -12,6 +12,10 @@ identically.
 Use the C++ library from C++ code. Use the C library from C code, when you
 cannot link the C++ standard library, or when you need a custom allocator.
 
+If you compile `runfiles.cc` outside Bazel, also compile `runfiles_c.c` as C
+and link both objects. In a C++-only CMake project, call `enable_language(C)`
+before adding the C source. The Bazel target already links it.
+
 ## C++ library
 
 ```python
