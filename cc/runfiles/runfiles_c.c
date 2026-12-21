@@ -44,8 +44,7 @@ typedef enum {
   RF_ERR_IO = 1,        // Open or read failure.
   RF_ERR_FORMAT = 2,    // Malformed line.
   RF_ERR_ALLOC = 3,     // Allocation failure.
-  RF_ERR_CALLBACK = 4,  // An entry callback returned non-zero.
-  RF_ERR_NOT_FOUND = 5  // Neither a manifest nor a directory was found.
+  RF_ERR_NOT_FOUND = 4  // Neither a manifest nor a directory was found.
 } rf_status;
 
 #define RF_NUM_ENV_VARS 3
@@ -227,42 +226,33 @@ static int rf_path_is_rlocation_valid(const char* path) {
   return 1;
 }
 
-// Decodes manifest escapes: `\s` to space, `\n` to newline, `\b` to
-// backslash. Other sequences are copied unchanged.
+// Decodes manifest escapes in place: `\s` to space, `\n` to newline, `\b`
+// to backslash. Other sequences are kept unchanged.
 //
-// @param in Source bytes; need not be NUL-terminated.
-// @param in_len Number of bytes to read from in.
-// @param out Destination of at least `in_len + 1` bytes; NUL-terminated on
-//   return.
-// @return Number of bytes written, excluding the NUL.
-static size_t rf_unescape_into(const char* in, size_t in_len, char* out) {
+// @param s Bytes to decode, followed by at least one writable byte;
+//   NUL-terminated at the decoded length on return.
+// @param len Number of bytes to decode.
+// @return Decoded length, which is at most len.
+static size_t rf_unescape(char* s, size_t len) {
   size_t j = 0;
-  for (size_t i = 0; i < in_len; ++i) {
-    if (in[i] == '\\' && i + 1 < in_len) {
-      switch (in[i + 1]) {
-        case 's':
-          out[j++] = ' ';
-          ++i;
-          break;
-        case 'n':
-          out[j++] = '\n';
-          ++i;
-          break;
-        case 'b':
-          out[j++] = '\\';
-          ++i;
-          break;
-        default:
-          out[j++] = in[i];
-          out[j++] = in[i + 1];
-          ++i;
-          break;
+  for (size_t i = 0; i < len; ++i) {
+    if (s[i] == '\\' && i + 1 < len) {
+      char next = s[++i];
+      if (next == 's') {
+        s[j++] = ' ';
+      } else if (next == 'n') {
+        s[j++] = '\n';
+      } else if (next == 'b') {
+        s[j++] = '\\';
+      } else {
+        s[j++] = '\\';
+        s[j++] = next;
       }
     } else {
-      out[j++] = in[i];
+      s[j++] = s[i];
     }
   }
-  out[j] = '\0';
+  s[j] = '\0';
   return j;
 }
 
@@ -523,238 +513,6 @@ static rf_status rf_read_line(FILE* f, char** line_buf, size_t* line_cap,
 #undef RF_GETC
 }
 
-// Splits one manifest line into key and value ranges. A line starting with
-// a space has escaped fields that need rf_unescape_into.
-//
-// @param line Line bytes without the newline; need not be NUL-terminated.
-// @param line_len Number of bytes in line.
-// @param line_index 1-based line number, for the error message.
-// @param path_for_err Manifest path for the error message; may be NULL.
-// @param key_off Receives the key's byte offset in line.
-// @param key_len Receives the key's byte length.
-// @param val_off Receives the value's byte offset in line.
-// @param val_len Receives the value's byte length.
-// @param needs_unescape Receives 1 if the fields are escaped, else 0.
-// @param error_buf Optional buffer for the error message.
-// @param error_buf_len Size of error_buf.
-// @return RF_OK, or RF_ERR_FORMAT if the line has no separator.
-static rf_status rf_manifest_split_line(const char* line, size_t line_len,
-                                 size_t line_index, const char* path_for_err,
-                                 size_t* key_off, size_t* key_len,
-                                 size_t* val_off, size_t* val_len,
-                                 int* needs_unescape, char* error_buf,
-                                 size_t error_buf_len) {
-  // " escaped_key escaped_value"  -> needs_unescape=1
-  // "raw_key raw_value"           -> needs_unescape=0
-  int escaped = (line_len > 0 && line[0] == ' ');
-  size_t head_off = escaped ? 1 : 0;
-  const char* head = line + head_off;
-  size_t head_len = line_len - head_off;
-  const char* space = (const char*)memchr(head, ' ', head_len);
-  if (!space) {
-    rf_set_err(
-        error_buf, error_buf_len,
-        "ERROR: bad runfiles manifest entry in \"%s\" line #%zu: \"%.*s\"",
-        path_for_err ? path_for_err : "?", line_index, (int)line_len, line);
-    return RF_ERR_FORMAT;
-  }
-  *key_off = head_off;
-  *key_len = (size_t)(space - head);
-  *val_off = head_off + *key_len + 1;
-  *val_len = line_len - *val_off;
-  *needs_unescape = escaped;
-  return RF_OK;
-}
-
-// Splits one `_repo_mapping` line, `source,target_apparent,target`, into
-// field ranges.
-//
-// @param line Line bytes without the newline; need not be NUL-terminated.
-// @param line_len Number of bytes in line.
-// @param line_index 1-based line number, for the error message.
-// @param path_for_err File path for the error message; may be NULL.
-// @param src_off Receives the source repository's byte offset in line.
-// @param src_len Receives the source repository's byte length.
-// @param ta_off Receives the apparent target name's byte offset.
-// @param ta_len Receives the apparent target name's byte length.
-// @param tgt_off Receives the canonical target name's byte offset.
-// @param tgt_len Receives the canonical target name's byte length.
-// @param error_buf Optional buffer for the error message.
-// @param error_buf_len Size of error_buf.
-// @return RF_OK, or RF_ERR_FORMAT if the line has fewer than two commas.
-static rf_status rf_repo_mapping_split_line(const char* line, size_t line_len,
-                                     size_t line_index,
-                                     const char* path_for_err, size_t* src_off,
-                                     size_t* src_len, size_t* ta_off,
-                                     size_t* ta_len, size_t* tgt_off,
-                                     size_t* tgt_len, char* error_buf,
-                                     size_t error_buf_len) {
-  const char* first = (const char*)memchr(line, ',', line_len);
-  const char* second = NULL;
-  if (first) {
-    size_t after_first = (size_t)(first - line) + 1;
-    second =
-        (const char*)memchr(line + after_first, ',', line_len - after_first);
-  }
-  if (!first || !second) {
-    rf_set_err(
-        error_buf, error_buf_len,
-        "ERROR: bad repository mapping entry in \"%s\" line #%zu: \"%.*s\"",
-        path_for_err ? path_for_err : "?", line_index, (int)line_len, line);
-    return RF_ERR_FORMAT;
-  }
-  *src_off = 0;
-  *src_len = (size_t)(first - line);
-  *ta_off = *src_len + 1;
-  *ta_len = (size_t)(second - (first + 1));
-  *tgt_off = *ta_off + *ta_len + 1;
-  *tgt_len = line_len - *tgt_off;
-  return RF_OK;
-}
-
-// Parses a manifest, calling on_entry for each line until a blank line or
-// EOF.
-//
-// @param path Manifest path.
-// @param on_entry Receives each unescaped key/value; the pointers are only
-//   valid during the call. Returning non-zero aborts the parse.
-// @param userdata Passed to on_entry.
-// @param error_buf Optional buffer for the error message.
-// @param error_buf_len Size of error_buf.
-// @param a Allocator for the line and unescape scratch buffers.
-// @return RF_OK; RF_ERR_IO if the file cannot be opened or read;
-//   RF_ERR_FORMAT on a malformed line; RF_ERR_ALLOC on allocation failure;
-//   RF_ERR_CALLBACK if on_entry returned non-zero.
-static rf_status rf_parse_manifest_into(
-    const char* path,
-    int (*on_entry)(void* userdata, const char* key, size_t key_len,
-                    const char* value, size_t value_len),
-    void* userdata, char* error_buf, size_t error_buf_len,
-    const rf_allocator* a) {
-  FILE* f = fopen(path, "r");
-  if (!f) {
-    rf_set_err(error_buf, error_buf_len,
-               "ERROR: cannot open runfiles manifest \"%s\"", path);
-    return RF_ERR_IO;
-  }
-
-  char* line = NULL;
-  size_t line_cap = 0;
-  char* scratch = NULL;
-  size_t scratch_cap = 0;
-  rf_status status = RF_OK;
-  size_t line_count = 0;
-
-  for (;;) {
-    size_t len = 0;
-    int at_eof = 0;
-    status = rf_read_line(f, &line, &line_cap, a, &len, &at_eof);
-    if (status == RF_ERR_IO) {
-      rf_set_err(error_buf, error_buf_len,
-                 "ERROR: I/O error reading manifest \"%s\"", path);
-      break;
-    }
-    if (status != RF_OK || at_eof) break;
-    line_count++;
-    if (len == 0) break;
-
-    size_t key_off, key_len, val_off, val_len;
-    int needs_unescape;
-    status = rf_manifest_split_line(line, len, line_count, path,
-                                    &key_off, &key_len, &val_off, &val_len,
-                                    &needs_unescape, error_buf, error_buf_len);
-    if (status != RF_OK) break;
-
-    int abort;
-    if (needs_unescape) {
-      size_t need = key_len + 1 + val_len + 1;
-      if (need > scratch_cap) {
-        char* np = (char*)rf_a_realloc(a, scratch, need);
-        if (!np) {
-          status = RF_ERR_ALLOC;
-          break;
-        }
-        scratch = np;
-        scratch_cap = need;
-      }
-      size_t kn = rf_unescape_into(line + key_off, key_len, scratch);
-      size_t vn = rf_unescape_into(line + val_off, val_len, scratch + kn + 1);
-      abort = on_entry(userdata, scratch, kn, scratch + kn + 1, vn);
-    } else {
-      abort =
-          on_entry(userdata, line + key_off, key_len, line + val_off, val_len);
-    }
-    if (abort != 0) {
-      status = RF_ERR_CALLBACK;
-      break;
-    }
-  }
-
-  rf_a_free(a, scratch);
-  rf_a_free(a, line);
-  fclose(f);
-  return status;
-}
-
-// Parses a `_repo_mapping` file, calling on_entry for each line until a
-// blank line or EOF. A missing file is not an error.
-//
-// @param path File path.
-// @param on_entry Receives each entry's fields; the pointers are only valid
-//   during the call. Returning non-zero aborts the parse.
-// @param userdata Passed to on_entry.
-// @param error_buf Optional buffer for the error message.
-// @param error_buf_len Size of error_buf.
-// @param a Allocator for the line buffer.
-// @return RF_OK, including when the file does not exist; RF_ERR_IO on a
-//   read error; RF_ERR_FORMAT on a malformed line; RF_ERR_ALLOC on
-//   allocation failure; RF_ERR_CALLBACK if on_entry returned non-zero.
-static rf_status rf_parse_repo_mapping_into(
-    const char* path,
-    int (*on_entry)(void* userdata, const char* target_apparent,
-                    size_t target_apparent_len, const char* source,
-                    size_t source_len, const char* target, size_t target_len),
-    void* userdata, char* error_buf, size_t error_buf_len,
-    const rf_allocator* a) {
-  FILE* f = fopen(path, "r");
-  if (!f) return RF_OK;
-
-  char* line = NULL;
-  size_t line_cap = 0;
-  rf_status status = RF_OK;
-  size_t line_count = 0;
-
-  for (;;) {
-    size_t len = 0;
-    int at_eof = 0;
-    status = rf_read_line(f, &line, &line_cap, a, &len, &at_eof);
-    if (status == RF_ERR_IO) {
-      rf_set_err(error_buf, error_buf_len,
-                 "ERROR: I/O error reading repo mapping \"%s\"", path);
-      break;
-    }
-    if (status != RF_OK || at_eof) break;
-    line_count++;
-    if (len == 0) break;
-
-    size_t src_off, src_len, ta_off, ta_len, tgt_off, tgt_len;
-    status = rf_repo_mapping_split_line(
-        line, len, line_count, path, &src_off, &src_len, &ta_off,
-        &ta_len, &tgt_off, &tgt_len, error_buf, error_buf_len);
-    if (status != RF_OK) break;
-
-    if (on_entry(userdata, line + ta_off, ta_len, line + src_off, src_len,
-                 line + tgt_off, tgt_len) != 0) {
-      status = RF_ERR_CALLBACK;
-      break;
-    }
-  }
-
-  rf_a_free(a, line);
-  fclose(f);
-  return status;
-}
-
 // Entries are sorted by (target_apparent, source_repo). `*` sorts before
 // every valid repo-name character, so a wildcard entry such as
 // ("dep", "ext+*") is the floor of every ("dep", "ext+<anything>") lookup.
@@ -848,27 +606,27 @@ static int rf_repo_qsort_cmp(const void* a, const void* b) {
                          eb->source_repo, eb->sr_len);
 }
 
-// rf_parse_manifest_into callback that appends an entry to the handle.
+// Appends a copy of an entry to the handle's manifest table.
 //
-// @param userdata The rf_runfiles being built.
-// @param key Unescaped key bytes.
+// @param rf Handle being built.
+// @param key Key bytes.
 // @param klen Length of key.
-// @param value Unescaped value bytes.
+// @param value Value bytes.
 // @param vlen Length of value.
-// @return 0 on success, 1 on allocation failure.
-static int rf_build_manifest_cb(void* userdata, const char* key, size_t klen,
-                                const char* value, size_t vlen) {
-  rf_runfiles* rf = (rf_runfiles*)userdata;
+// @return RF_OK, or RF_ERR_ALLOC on allocation failure.
+static rf_status rf_manifest_append(rf_runfiles* rf, const char* key,
+                                    size_t klen, const char* value,
+                                    size_t vlen) {
   const rf_allocator* a = &rf->alloc;
 
   if (rf->manifest_count >= rf->manifest_capacity) {
     if (rf->manifest_capacity > SIZE_MAX / 2 / sizeof(rf_manifest_entry))
-      return 1;
+      return RF_ERR_ALLOC;
     size_t nc = rf->manifest_capacity ? rf->manifest_capacity * 2
                                       : RF_MANIFEST_INITIAL_CAPACITY;
     rf_manifest_entry* nr = (rf_manifest_entry*)rf_a_realloc(
         a, rf->manifest, sizeof(rf_manifest_entry) * nc);
-    if (!nr) return 1;
+    if (!nr) return RF_ERR_ALLOC;
     rf->manifest = nr;
     rf->manifest_capacity = nc;
   }
@@ -877,38 +635,39 @@ static int rf_build_manifest_cb(void* userdata, const char* key, size_t klen,
   if (!kk || !vv) {
     rf_a_free(a, kk);
     rf_a_free(a, vv);
-    return 1;
+    return RF_ERR_ALLOC;
   }
   rf_manifest_entry* e = &rf->manifest[rf->manifest_count++];
   e->key = kk;
   e->key_len = klen;
   e->value = vv;
-  return 0;
+  return RF_OK;
 }
 
-// rf_parse_repo_mapping_into callback that appends an entry to the handle.
+// Appends a copy of an entry to the handle's repo mapping table.
 //
-// @param userdata The rf_runfiles being built.
+// @param rf Handle being built.
 // @param ta Apparent target repository name bytes.
 // @param ta_len Length of ta.
 // @param src Source repository name bytes; may end in '*'.
 // @param src_len Length of src.
 // @param tgt Canonical target repository name bytes.
 // @param tgt_len Length of tgt.
-// @return 0 on success, 1 on allocation failure.
-static int rf_build_repo_map_cb(void* userdata, const char* ta, size_t ta_len,
-                                const char* src, size_t src_len,
-                                const char* tgt, size_t tgt_len) {
-  rf_runfiles* rf = (rf_runfiles*)userdata;
+// @return RF_OK, or RF_ERR_ALLOC on allocation failure.
+static rf_status rf_repo_map_append(rf_runfiles* rf, const char* ta,
+                                    size_t ta_len, const char* src,
+                                    size_t src_len, const char* tgt,
+                                    size_t tgt_len) {
   const rf_allocator* a = &rf->alloc;
 
   if (rf->repo_map_count >= rf->repo_map_capacity) {
-    if (rf->repo_map_capacity > SIZE_MAX / 2 / sizeof(rf_repo_entry)) return 1;
+    if (rf->repo_map_capacity > SIZE_MAX / 2 / sizeof(rf_repo_entry))
+      return RF_ERR_ALLOC;
     size_t nc = rf->repo_map_capacity ? rf->repo_map_capacity * 2
                                       : RF_REPO_MAP_INITIAL_CAPACITY;
     rf_repo_entry* nr = (rf_repo_entry*)rf_a_realloc(
         a, rf->repo_map, sizeof(rf_repo_entry) * nc);
-    if (!nr) return 1;
+    if (!nr) return RF_ERR_ALLOC;
     rf->repo_map = nr;
     rf->repo_map_capacity = nc;
   }
@@ -920,7 +679,7 @@ static int rf_build_repo_map_cb(void* userdata, const char* ta, size_t ta_len,
     rf_a_free(a, ta_copy);
     rf_a_free(a, sr_copy);
     rf_a_free(a, vv);
-    return 1;
+    return RF_ERR_ALLOC;
   }
 
   rf_repo_entry* e = &rf->repo_map[rf->repo_map_count++];
@@ -930,7 +689,133 @@ static int rf_build_repo_map_cb(void* userdata, const char* ta, size_t ta_len,
   e->sr_len = src_len;
   e->value = vv;
   e->value_len = tgt_len;
-  return 0;
+  return RF_OK;
+}
+
+// Parses a manifest into the handle's table, until a blank line or EOF.
+//
+// @param rf Handle being built.
+// @param path Manifest path.
+// @param error_buf Optional buffer for the error message.
+// @param error_buf_len Size of error_buf.
+// @return RF_OK; RF_ERR_IO if the file cannot be opened or read;
+//   RF_ERR_FORMAT on a malformed line; RF_ERR_ALLOC on allocation failure.
+static rf_status rf_parse_manifest(rf_runfiles* rf, const char* path,
+                                   char* error_buf, size_t error_buf_len) {
+  const rf_allocator* a = &rf->alloc;
+  FILE* f = fopen(path, "r");
+  if (!f) {
+    rf_set_err(error_buf, error_buf_len,
+               "ERROR: cannot open runfiles manifest \"%s\"", path);
+    return RF_ERR_IO;
+  }
+
+  char* line = NULL;
+  size_t line_cap = 0;
+  rf_status status = RF_OK;
+  size_t line_count = 0;
+
+  for (;;) {
+    size_t len = 0;
+    int at_eof = 0;
+    status = rf_read_line(f, &line, &line_cap, a, &len, &at_eof);
+    if (status == RF_ERR_IO) {
+      rf_set_err(error_buf, error_buf_len,
+                 "ERROR: I/O error reading manifest \"%s\"", path);
+      break;
+    }
+    if (status != RF_OK || at_eof) break;
+    line_count++;
+    if (len == 0) break;
+
+    // "raw_key raw_value", or " escaped_key escaped_value" with a leading
+    // space.
+    size_t escaped = line[0] == ' ';
+    char* key = line + escaped;
+    char* space = (char*)memchr(key, ' ', len - escaped);
+    if (!space) {
+      rf_set_err(
+          error_buf, error_buf_len,
+          "ERROR: bad runfiles manifest entry in \"%s\" line #%zu: \"%.*s\"",
+          path, line_count, (int)len, line);
+      status = RF_ERR_FORMAT;
+      break;
+    }
+    char* value = space + 1;
+    size_t key_len = (size_t)(space - key);
+    size_t value_len = len - (size_t)(value - line);
+    if (escaped) {
+      // A field never decodes to more bytes than it occupies.
+      key_len = rf_unescape(key, key_len);
+      value_len = rf_unescape(value, value_len);
+    }
+    status = rf_manifest_append(rf, key, key_len, value, value_len);
+    if (status != RF_OK) break;
+  }
+
+  rf_a_free(a, line);
+  fclose(f);
+  return status;
+}
+
+// Parses a `_repo_mapping` file of `source,target_apparent,target` lines
+// into the handle's table, until a blank line or EOF. A missing file is not
+// an error.
+//
+// @param rf Handle being built.
+// @param path File path.
+// @param error_buf Optional buffer for the error message.
+// @param error_buf_len Size of error_buf.
+// @return RF_OK, including when the file does not exist; RF_ERR_IO on a
+//   read error; RF_ERR_FORMAT on a malformed line; RF_ERR_ALLOC on
+//   allocation failure.
+static rf_status rf_parse_repo_mapping(rf_runfiles* rf, const char* path,
+                                       char* error_buf,
+                                       size_t error_buf_len) {
+  const rf_allocator* a = &rf->alloc;
+  FILE* f = fopen(path, "r");
+  if (!f) return RF_OK;
+
+  char* line = NULL;
+  size_t line_cap = 0;
+  rf_status status = RF_OK;
+  size_t line_count = 0;
+
+  for (;;) {
+    size_t len = 0;
+    int at_eof = 0;
+    status = rf_read_line(f, &line, &line_cap, a, &len, &at_eof);
+    if (status == RF_ERR_IO) {
+      rf_set_err(error_buf, error_buf_len,
+                 "ERROR: I/O error reading repo mapping \"%s\"", path);
+      break;
+    }
+    if (status != RF_OK || at_eof) break;
+    line_count++;
+    if (len == 0) break;
+
+    const char* end = line + len;
+    const char* first = (const char*)memchr(line, ',', len);
+    const char* second =
+        first ? (const char*)memchr(first + 1, ',', (size_t)(end - first - 1))
+              : NULL;
+    if (!second) {
+      rf_set_err(
+          error_buf, error_buf_len,
+          "ERROR: bad repository mapping entry in \"%s\" line #%zu: \"%.*s\"",
+          path, line_count, (int)len, line);
+      status = RF_ERR_FORMAT;
+      break;
+    }
+    status = rf_repo_map_append(rf, first + 1, (size_t)(second - first - 1),
+                                line, (size_t)(first - line), second + 1,
+                                (size_t)(end - second - 1));
+    if (status != RF_OK) break;
+  }
+
+  rf_a_free(a, line);
+  fclose(f);
+  return status;
 }
 
 // Binary search of the sorted manifest.
@@ -966,10 +851,12 @@ static const rf_manifest_entry* rf_bsearch_manifest_prefix(
 // @param buf_cap Size of buf.
 // @param needed Receives the result length excluding the NUL, or 0 if not
 //   found.
-// @return 1 if found and written; 0 if not found; -1 if buf is too small
-//   (buf untouched, *needed set).
-static int rf_rlocation_unchecked(const rf_runfiles* rf, const char* path,
-                                  char* buf, size_t buf_cap, size_t* needed) {
+// @return RF_RLOCATION_OK, RF_RLOCATION_NOT_FOUND, or
+//   RF_RLOCATION_BUF_TOO_SMALL (buf untouched, *needed set).
+static rf_rlocation_status rf_rlocation_unchecked(const rf_runfiles* rf,
+                                                  const char* path, char* buf,
+                                                  size_t buf_cap,
+                                                  size_t* needed) {
   *needed = 0;
   size_t path_len = strlen(path);
 
@@ -979,9 +866,9 @@ static int rf_rlocation_unchecked(const rf_runfiles* rf, const char* path,
     const char* v = hit->value;
     size_t vlen = strlen(v);
     *needed = vlen;
-    if (vlen + 1 > buf_cap) return -1;
+    if (vlen + 1 > buf_cap) return RF_RLOCATION_BUF_TOO_SMALL;
     memcpy(buf, v, vlen + 1);
-    return 1;
+    return RF_RLOCATION_OK;
   }
 
   // A file under a directory that is itself a runfile is not listed;
@@ -1002,12 +889,12 @@ static int rf_rlocation_unchecked(const rf_runfiles* rf, const char* path,
         size_t rem_len = path_len - prefix_end - 1;
         size_t total = vlen + 1 + rem_len;
         *needed = total;
-        if (total + 1 > buf_cap) return -1;
+        if (total + 1 > buf_cap) return RF_RLOCATION_BUF_TOO_SMALL;
         memcpy(buf, v, vlen);
         buf[vlen] = '/';
         memcpy(buf + vlen + 1, path + prefix_end + 1, rem_len);
         buf[total] = '\0';
-        return 1;
+        return RF_RLOCATION_OK;
       }
     }
   }
@@ -1016,13 +903,13 @@ static int rf_rlocation_unchecked(const rf_runfiles* rf, const char* path,
     size_t dlen = strlen(rf->directory);
     size_t total = dlen + 1 + path_len;
     *needed = total;
-    if (total + 1 > buf_cap) return -1;
+    if (total + 1 > buf_cap) return RF_RLOCATION_BUF_TOO_SMALL;
     memcpy(buf, rf->directory, dlen);
     buf[dlen] = '/';
     memcpy(buf + dlen + 1, path, path_len + 1);
-    return 1;
+    return RF_RLOCATION_OK;
   }
-  return 0;
+  return RF_RLOCATION_NOT_FOUND;
 }
 
 // rf_rlocation_unchecked on the concatenation prefix + suffix.
@@ -1035,21 +922,21 @@ static int rf_rlocation_unchecked(const rf_runfiles* rf, const char* path,
 // @param buf Receives the NUL-terminated result when it fits.
 // @param buf_cap Size of buf.
 // @param needed Receives the result length excluding the NUL.
-// @return As rf_rlocation_unchecked, or -2 if the scratch allocation fails.
-static int rf_rlocation_unchecked_join(const rf_runfiles* rf,
-                                       const char* prefix, size_t prefix_len,
-                                       const char* suffix, size_t suffix_len,
-                                       char* buf, size_t buf_cap,
-                                       size_t* needed) {
+// @return As rf_rlocation_unchecked, or RF_RLOCATION_ALLOC_FAILED if the
+//   scratch allocation fails.
+static rf_rlocation_status rf_rlocation_unchecked_join(
+    const rf_runfiles* rf, const char* prefix, size_t prefix_len,
+    const char* suffix, size_t suffix_len, char* buf, size_t buf_cap,
+    size_t* needed) {
   const rf_allocator* a = &rf->alloc;
   *needed = 0;
   size_t total = prefix_len + suffix_len;
   char* key = (char*)rf_a_malloc(a, total + 1);
-  if (!key) return -2;
+  if (!key) return RF_RLOCATION_ALLOC_FAILED;
   memcpy(key, prefix, prefix_len);
   if (suffix_len) memcpy(key + prefix_len, suffix, suffix_len);
   key[total] = '\0';
-  int r = rf_rlocation_unchecked(rf, key, buf, buf_cap, needed);
+  rf_rlocation_status r = rf_rlocation_unchecked(rf, key, buf, buf_cap, needed);
   rf_a_free(a, key);
   return r;
 }
@@ -1122,12 +1009,10 @@ rf_runfiles* rf_create(const rf_allocator* alloc, const char* argv0,
   }
 
   if (rf->manifest_file[0]) {
-    s = rf_parse_manifest_into(rf->manifest_file, rf_build_manifest_cb, rf,
-                               err, err_len, alloc);
+    s = rf_parse_manifest(rf, rf->manifest_file, err, err_len);
     if (s != RF_OK) {
       // RF_ERR_IO and RF_ERR_FORMAT have already written their message.
-      if (s == RF_ERR_ALLOC || s == RF_ERR_CALLBACK)
-        rf_set_err(err, err_len, "%s", kErrOutOfMemory);
+      if (s == RF_ERR_ALLOC) rf_set_err(err, err_len, "%s", kErrOutOfMemory);
       rf_free_impl(rf);
       return NULL;
     }
@@ -1144,8 +1029,9 @@ rf_runfiles* rf_create(const rf_allocator* alloc, const char* argv0,
     char* buf = stack_buf;
     size_t cap = sizeof(stack_buf);
     size_t needed = 0;
-    int r = rf_rlocation_unchecked(rf, "_repo_mapping", buf, cap, &needed);
-    if (r == -1) {
+    rf_rlocation_status r =
+        rf_rlocation_unchecked(rf, "_repo_mapping", buf, cap, &needed);
+    if (r == RF_RLOCATION_BUF_TOO_SMALL) {
       heap_buf = (char*)rf_a_malloc(alloc, needed + 1);
       if (!heap_buf) {
         rf_set_err(err, err_len, "%s", kErrOutOfMemory);
@@ -1156,12 +1042,10 @@ rf_runfiles* rf_create(const rf_allocator* alloc, const char* argv0,
       cap = needed + 1;
       r = rf_rlocation_unchecked(rf, "_repo_mapping", buf, cap, &needed);
     }
-    if (r == 1 && buf[0]) {
-      s = rf_parse_repo_mapping_into(buf, rf_build_repo_map_cb, rf, err,
-                                     err_len, alloc);
+    if (r == RF_RLOCATION_OK && buf[0]) {
+      s = rf_parse_repo_mapping(rf, buf, err, err_len);
       if (s != RF_OK) {
-        if (s == RF_ERR_ALLOC || s == RF_ERR_CALLBACK)
-          rf_set_err(err, err_len, "%s", kErrOutOfMemory);
+        if (s == RF_ERR_ALLOC) rf_set_err(err, err_len, "%s", kErrOutOfMemory);
         rf_a_free(alloc, heap_buf);
         rf_free_impl(rf);
         return NULL;
@@ -1268,22 +1152,6 @@ static size_t rf_rm_upper_bound(const rf_runfiles* rf,
   return lo;
 }
 
-// @param r Return value of rf_rlocation_unchecked or
-//   rf_rlocation_unchecked_join.
-// @return The corresponding public status.
-static rf_rlocation_status rf_map_unchecked_status(int r) {
-  switch (r) {
-    case 1:
-      return RF_RLOCATION_OK;
-    case 0:
-      return RF_RLOCATION_NOT_FOUND;
-    case -1:
-      return RF_RLOCATION_BUF_TOO_SMALL;
-    default:
-      return RF_RLOCATION_ALLOC_FAILED;
-  }
-}
-
 rf_rlocation_status rf_rlocation(const rf_runfiles* rf, const char* path,
                                  const char* source_repository, char* buf,
                                  size_t buf_cap, size_t* needed) {
@@ -1308,8 +1176,7 @@ rf_rlocation_status rf_rlocation(const rf_runfiles* rf, const char* path,
 
   const char* slash = strchr(path, '/');
   if (!slash || rf->repo_map_count == 0) {
-    return rf_map_unchecked_status(
-        rf_rlocation_unchecked(rf, path, buf, buf_cap, needed));
+    return rf_rlocation_unchecked(rf, path, buf, buf_cap, needed);
   }
 
   size_t first_slash = (size_t)(slash - path);
@@ -1329,14 +1196,11 @@ rf_rlocation_status rf_rlocation(const rf_runfiles* rf, const char* path,
                        e->sr_len > 0 && e->source_repo[e->sr_len - 1] == '*' &&
                        e->sr_len - 1 <= sr_len &&
                        memcmp(e->source_repo, sr, e->sr_len - 1) == 0;
-  int r;
   if (cmp == 0 || wildcard_match) {
-    r = rf_rlocation_unchecked_join(rf, e->value, e->value_len, suffix,
-                                    suffix_len, buf, buf_cap, needed);
-  } else {
-    r = rf_rlocation_unchecked(rf, path, buf, buf_cap, needed);
+    return rf_rlocation_unchecked_join(rf, e->value, e->value_len, suffix,
+                                       suffix_len, buf, buf_cap, needed);
   }
-  return rf_map_unchecked_status(r);
+  return rf_rlocation_unchecked(rf, path, buf, buf_cap, needed);
 }
 
 // JAVA_RUNFILES duplicates RUNFILES_DIR for the Java launcher.
