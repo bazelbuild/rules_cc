@@ -508,6 +508,27 @@ TEST_F(RunfilesTest, RlocationAcceptsBackslashInName) {
   EXPECT_EQ(r->Rlocation("a\\..\\b"), "e/f");
 }
 
+TEST_F(RunfilesTest, RlocationReturnsPathsOfAnyLength) {
+  // Lengths on both sides of the wrapper's first-try buffer size.
+  vector<size_t> lengths = {1, 255, 256, 257, 5000};
+  vector<string> lines;
+  for (size_t len : lengths) {
+    lines.push_back("key" + std::to_string(len) + " " + string(len, 'x'));
+  }
+  unique_ptr<MockFile> mf(MockFile::Create(
+      "foo" LINE_AS_STRING() ".runfiles_manifest", lines));
+  ASSERT_TRUE(mf != nullptr);
+
+  string error;
+  unique_ptr<Runfiles> r(Runfiles::Create("ignore-argv0", mf->Path(),
+                                          /*runfiles_dir=*/"", &error));
+  ASSERT_TRUE(r != nullptr);
+  EXPECT_TRUE(error.empty());
+  for (size_t len : lengths) {
+    EXPECT_EQ(r->Rlocation("key" + std::to_string(len)), string(len, 'x'));
+  }
+}
+
 TEST_F(RunfilesTest, IsAbsolute) {
   EXPECT_FALSE(TestOnly_IsAbsolute("foo"));
   EXPECT_FALSE(TestOnly_IsAbsolute("foo/bar"));

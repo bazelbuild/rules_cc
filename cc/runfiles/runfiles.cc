@@ -158,18 +158,19 @@ string Runfiles::Rlocation(const string& path) const {
 
 string Runfiles::Rlocation(const string& path,
                            const string& source_repo) const {
-  string buf;
-  buf.resize(4096);
+  // Most results fit a small stack buffer, which saves allocating and
+  // zeroing a large string on every lookup.
+  char small[256];
   size_t needed = 0;
   rf_rlocation_status s =
-      rf_rlocation(handle_.get(), path.c_str(), source_repo.c_str(), &buf[0],
+      rf_rlocation(handle_.get(), path.c_str(), source_repo.c_str(), small,
+                   sizeof(small), &needed);
+  if (s == RF_RLOCATION_OK) return string(small, needed);
+  if (s != RF_RLOCATION_BUF_TOO_SMALL) return string();
+  // The first call reported the exact size, so one retry suffices.
+  string buf(needed + 1, '\0');
+  s = rf_rlocation(handle_.get(), path.c_str(), source_repo.c_str(), &buf[0],
                    buf.size(), &needed);
-  if (s == RF_RLOCATION_BUF_TOO_SMALL) {
-    // The first call reported the exact size, so one retry suffices.
-    buf.resize(needed + 1);
-    s = rf_rlocation(handle_.get(), path.c_str(), source_repo.c_str(), &buf[0],
-                     buf.size(), &needed);
-  }
   if (s != RF_RLOCATION_OK) return string();
   buf.resize(needed);
   return buf;
