@@ -1199,20 +1199,6 @@ def _get_coverage_environment(ctx, cc_config, cc_toolchain, feature_configuratio
         env["FDO_DIR"] = cc_config.fdo_instrument()
     return env
 
-def _get_coverage_files(ctx, cc_toolchain, feature_configuration):
-    if not ctx.configuration.coverage_enabled:
-        return depset()
-
-    # The test runner needs the union of the coverage tools, each with its own inputs.
-    files = []
-    for name in (ACTION_NAMES.gcov, ACTION_NAMES.llvm_cov, ACTION_NAMES.llvm_profdata):
-        if name in cc_toolchain._tool_paths:
-            return cc_toolchain._coverage_files
-        inputs = cc_toolchain._files_for_action(name, feature_configuration, None)
-        if inputs != None:
-            files.append(inputs)
-    return depset(transitive = files) if files else cc_toolchain._coverage_files
-
 def _create_cc_instrumented_files_info(ctx, cc_config, cc_toolchain, feature_configuration, metadata_files, virtual_to_original_headers = None):
     source_extensions = extensions.CC_SOURCE + \
                         extensions.C_SOURCE + \
@@ -1223,13 +1209,14 @@ def _create_cc_instrumented_files_info(ctx, cc_config, cc_toolchain, feature_con
     coverage_environment = {}
     if ctx.configuration.coverage_enabled:
         coverage_environment = _get_coverage_environment(ctx, cc_config, cc_toolchain, feature_configuration)
+    coverage_support_files = cc_toolchain._coverage_files if ctx.configuration.coverage_enabled else depset([])
     info = coverage_common.instrumented_files_info(
         ctx = ctx,
         source_attributes = ["srcs", "hdrs"],
         dependency_attributes = ["implementation_deps", "deps", "data"],
         extensions = source_extensions,
         metadata_files = metadata_files,
-        coverage_support_files = _get_coverage_files(ctx, cc_toolchain, feature_configuration),
+        coverage_support_files = coverage_support_files,
         coverage_environment = coverage_environment,
         reported_to_actual_sources = virtual_to_original_headers,
     )
@@ -1302,7 +1289,6 @@ cc_helper = struct(
     build_linking_context_from_libraries = _build_linking_context_from_libraries,
     collect_native_cc_libraries = _collect_native_cc_libraries,
     get_coverage_environment = _get_coverage_environment,
-    get_coverage_files = _get_coverage_files,
     create_cc_instrumented_files_info = _create_cc_instrumented_files_info,
     get_dynamic_libraries_for_runtime = _get_dynamic_libraries_for_runtime,
     create_dynamic_libraries_copy_actions = _create_dynamic_libraries_copy_actions,
