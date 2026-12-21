@@ -1640,7 +1640,7 @@ cc_binary(
   srcs = ["binary.cpp"],
   deps = [
     ":library",
-    "@bazel_tools//tools/cpp/runfiles",
+    "@rules_cc//cc/runfiles:runfiles_c",
   ],
 )
 
@@ -1696,7 +1696,7 @@ cc_binary(
   srcs = ["binary.cpp"],
   deps = [
     "@//pkg:library",
-    "@bazel_tools//tools/cpp/runfiles",
+    "@rules_cc//cc/runfiles:runfiles_c",
   ],
 )
 
@@ -1744,46 +1744,6 @@ EOF
     @other_repo//pkg:test &>"$TEST_log" || fail "Test should succeed"
   expect_log "in external/+local_repository+other_repo/pkg/test.cpp: '+local_repository+other_repo'"
   expect_log "in pkg/library.cpp: ''"
-}
-
-function test_bazel_current_repository_define_for_c_runfiles_library() {
-  is_bazel || return 0
-
-  cat >> MODULE.bazel <<'EOF'
-local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "local_repository")
-local_repository(
-  name = "other_repo",
-  path = "other_repo",
-)
-EOF
-
-  mkdir -p pkg other_repo/pkg
-  touch other_repo/REPO.bazel
-
-  cat > pkg/BUILD <<'EOF'
-load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-cc_binary(
-  name = "binary",
-  srcs = ["binary.c"],
-  deps = ["@rules_cc//cc/runfiles:runfiles_c"],
-)
-EOF
-  cp pkg/BUILD other_repo/pkg/BUILD
-
-  cat > pkg/binary.c <<'EOF'
-#include <stdio.h>
-int main(void) {
-  printf("in %s: '%s'\n", __FILE__, BAZEL_CURRENT_REPOSITORY);
-  return 0;
-}
-EOF
-  cp pkg/binary.c other_repo/pkg/binary.c
-
-  bazel run //pkg:binary &>"$TEST_log" || fail "Run should succeed"
-  expect_log "in pkg/binary.c: ''"
-
-  bazel run @other_repo//pkg:binary &>"$TEST_log" || fail "Run should succeed"
-  expect_log "in external/+local_repository+other_repo/pkg/binary.c: '+local_repository+other_repo'"
 }
 
 function test_compiler_flag_gcc() {
