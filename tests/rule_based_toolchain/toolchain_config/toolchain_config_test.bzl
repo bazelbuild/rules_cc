@@ -411,21 +411,35 @@ TESTS = {
     "rules_based_cc_toolchain_generated_config_has_same_values_test": _rules_based_cc_toolchain_generated_config_has_same_values_test,
 }
 
-def linker_files_test(name):
-    """Checks the inputs of a link with a rule-based toolchain."""
-    if bazel_features.cc.supports_starlarkified_toolchains:
+def action_files_tests():
+    """Checks the toolchain files of actions built from the same feature configuration."""
+    if not bazel_features.cc.supports_starlarkified_toolchains:
+        return
+    for target, impl in [("link_target", _link_files_test_impl), ("archive_target", _archive_files_test_impl)]:
         analysis_test(
-            name = name,
-            impl = _linker_files_test_impl,
-            target = ":link_target",
-            config_settings = {"//command_line_option:extra_toolchains": "//tests/rule_based_toolchain/toolchain_config:link_registration"},
+            name = target + "_files_test",
+            impl = impl,
+            target = target,
+            config_settings = {"//command_line_option:extra_toolchains": "//tests/rule_based_toolchain/toolchain_config:action_registration"},
         )
 
-def _linker_files_test_impl(env, target):
-    link = env.expect.that_target(target).action_named("CppLink")
-    link.argv().contains("--enabled")
-    link.argv().not_contains("--disabled")
-    inputs = link.inputs()
+def _link_files_test_impl(env, target):
+    binary = env.expect.that_target(target)
+    _check_enabled_args(binary.action_named("CppLink"))
+    _check_data_only_args(binary.action_named("CcStrip"))
+    backend = binary.action_named("CcLtoBackendCompile")
+    _check_data_only_args(backend)
+    backend.inputs().not_contains("tests/rule_based_toolchain/testdata/subdir3/file_baz")
+
+def _archive_files_test_impl(env, target):
+    library = env.expect.that_target(target)
+    _check_enabled_args(library.action_named("CppTransitiveArchive"))
+    _check_data_only_args(library.action_named("ValidateStaticLibrary"))
+
+def _check_enabled_args(action):
+    action.argv().contains("--enabled")
+    action.argv().not_contains("--disabled")
+    inputs = action.inputs()
     inputs.contains("tests/rule_based_toolchain/testdata/bin")
 
     # file1 is shared by the enabled argument and the disabled feature.
@@ -433,3 +447,9 @@ def _linker_files_test_impl(env, target):
     inputs.not_contains("tests/rule_based_toolchain/testdata/file2")
     inputs.not_contains("tests/rule_based_toolchain/testdata/multiple1")
     inputs.not_contains("tests/rule_based_toolchain/testdata/multiple2")
+
+def _check_data_only_args(action):
+    inputs = action.inputs()
+    inputs.contains("tests/rule_based_toolchain/testdata/multiple1")
+    inputs.not_contains("tests/rule_based_toolchain/testdata/file1")
+    inputs.not_contains("tests/rule_based_toolchain/testdata/file2")

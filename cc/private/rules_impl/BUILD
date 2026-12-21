@@ -308,6 +308,7 @@ bzl_library(
     srcs = ["cc_toolchain.bzl"],
     deps = [
         ":cc_toolchain_provider_helper",
+        "//cc:action_names",
         "//cc/common:cc_common",
         "//cc/common:cc_helper",
         "//cc/common:semantics",

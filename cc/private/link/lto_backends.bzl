@@ -153,7 +153,6 @@ def create_lto_backends(
                     bitcode_file = obj,
                     all_bitcode_files = all_bitcode_depset,
                     feature_configuration = feature_configuration,
-                    cc_toolchain = cc_toolchain,
                     use_pic = use_pic,
                     should_create_per_object_debug_info = debug,
                     build_variables = build_variables,
@@ -183,7 +182,6 @@ def create_lto_backends(
             bitcode_file = obj,
             all_bitcode_files = all_bitcode_depset if allow_lto_indexing else None,
             feature_configuration = feature_configuration,
-            cc_toolchain = cc_toolchain,
             use_pic = use_pic,
             should_create_per_object_debug_info = debug,
             build_variables = build_variables,
@@ -250,7 +248,6 @@ def create_shared_non_lto_artifacts(
             bitcode_file = obj,
             all_bitcode_files = None,
             feature_configuration = feature_configuration,
-            cc_toolchain = cc_toolchain,
             use_pic = use_pic,
             should_create_per_object_debug_info = debug,
             build_variables = build_variables,
@@ -270,7 +267,7 @@ def setup_common_lto_variables(
       feature_configuration: (feature_configuration) The feature configuration.
 
     Returns:
-      A CcToolchainVariables provider and a list[File] of additional inputs.
+      A CcToolchainVariables provider and a depset[File] of additional inputs.
     """
 
     build_variables = {}
@@ -292,7 +289,14 @@ def setup_common_lto_variables(
         _cc_internal.cc_toolchain_variables(vars = build_variables),
     )
 
-    return build_variables, additional_inputs
+    # All backends in this link use the same toolchain files. Legacy toolchains
+    # can omit headers because the bitcode is already preprocessed.
+    backend_files = cc_toolchain._files_for_action(
+        "lto-backend",
+        feature_configuration,
+        cc_toolchain._compiler_files_without_includes or cc_toolchain._compiler_files,
+    )
+    return build_variables, depset(additional_inputs, transitive = [backend_files])
 
 def create_lto_backend_artifacts(
         *,
@@ -302,7 +306,6 @@ def create_lto_backend_artifacts(
         bitcode_file,
         all_bitcode_files = None,
         feature_configuration,
-        cc_toolchain,
         use_pic,
         should_create_per_object_debug_info,
         build_variables,
@@ -326,11 +329,10 @@ def create_lto_backend_artifacts(
       bitcode_file: (File) The bitcode file to create the LTO backend for.
       all_bitcode_files: (None|depset[File]) The set of all bitcode files to be indexed.
       feature_configuration: (feature_configuration) The feature configuration.
-      cc_toolchain: (CcToolchainInfo) The C++ toolchain.
       use_pic: (bool) Whether to use PIC.
       should_create_per_object_debug_info: (bool) Whether to create per-object debug info.
       build_variables: (CcToolchainVariables) Toolchain variables to use for argument expansion.
-      additional_inputs: list[File] Additional file inputs required for generated actions.
+      additional_inputs: depset[File] Additional file inputs required for generated actions.
       argv: (list[str]) The command line arguments to pass to the LTO backend.
 
     Returns:
@@ -360,11 +362,6 @@ def create_lto_backend_artifacts(
     # index_obj is an object that does not exist but helps us find where to store the index and
     # imports files
     index_obj = lto_output_root_prefix + "/" + bitcode_file.path
-
-    # LTO backend compiles operate on already-preprocessed LLVM bitcode and do not include headers,
-    # so prefer compiler_files_without_includes to avoid staging toolchain and sysroot headers.
-    compiler_files = cc_toolchain._compiler_files_without_includes or cc_toolchain._compiler_files
-    additional_inputs = depset(additional_inputs, transitive = [compiler_files])
 
     imports, index, dwo_file = None, None, None
     if bitcode_file.is_directory:

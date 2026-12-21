@@ -13,7 +13,6 @@
 # limitations under the License.
 """Helper functions to create and validate a ToolchainConfigInfo."""
 
-load("//cc:action_names.bzl", "ACTION_NAME_GROUPS")
 load("//cc/toolchains:cc_toolchain_info.bzl", "ArtifactNamePatternInfo", "LegacyToolInfo", "MakeVariableInfo", "ToolConfigInfo", "ToolchainConfigInfo")
 load(":args_utils.bzl", "get_args_by_action")
 load(":collect.bzl", "collect_args_lists", "collect_features")
@@ -129,26 +128,26 @@ def _validate_toolchain(self, fail = fail):
         _validate_args(args, known_features, fail = fail)
 
 def _collect_files_by_action_type(tool_map, features, args):
+    # Legacy file groups and native compilation still need the unconditional union.
     transitive_files = {
         action_type: [tool.runfiles.files]
         for action_type, tool in tool_map.items()
     }
 
     # Match the action names used by flag expansion. The selected tool is unconditional.
-    linker_files = {
+    files_by_action = {
         action.name: {((), ()): [tool.runfiles.files]}
         for action, tool in tool_map.items()
-        if action.name in ACTION_NAME_GROUPS.all_cc_link_actions
     }
     for owner, args_list in [((), args)] + [((ft.name,), ft.args) for ft in features]:
         for action_type, action_args in get_args_by_action(args_list.args).items():
             if action_type in transitive_files:
                 transitive_files[action_type].extend([a.files for a in action_args])
-            if action_type.name not in linker_files:
+            if action_type.name not in files_by_action:
                 continue
 
-            # Evaluate each distinct (required, excluded) pair once per link.
-            groups = linker_files[action_type.name]
+            # Evaluate each distinct (required, excluded) pair once per action.
+            groups = files_by_action[action_type.name]
             for arg in action_args:
                 if not arg.files:
                     continue
@@ -166,7 +165,7 @@ def _collect_files_by_action_type(tool_map, features, args):
             (required, excluded, depset(transitive = files))
             for (required, excluded), files in groups.items()
         ]
-        for name, groups in linker_files.items()
+        for name, groups in files_by_action.items()
     }
 
 def _collect_artifact_name_patterns(targets, fail):
@@ -233,7 +232,7 @@ def toolchain_config_info(label, known_features = [], enabled_features = [], arg
 
     args = collect_args_lists(args, label = label)
     tools = tool_map[ToolConfigInfo].configs
-    files, linker_files = _collect_files_by_action_type(tools, features, args)
+    files, files_by_action = _collect_files_by_action_type(tools, features, args)
     allowlist_include_directories = depset(
         transitive = [
             src.allowlist_include_directories
@@ -253,7 +252,7 @@ def toolchain_config_info(label, known_features = [], enabled_features = [], arg
         tool_map = tool_map[ToolConfigInfo],
         args = args,
         files = files,
-        linker_files = linker_files,
+        files_by_action = files_by_action,
         allowlist_include_directories = allowlist_include_directories,
         allowlist_absolute_include_directories = allowlist_absolute_include_directories,
         artifact_name_patterns = _collect_artifact_name_patterns(artifact_name_patterns, fail),

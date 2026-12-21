@@ -105,7 +105,10 @@ def _archive_objects(*, name, actions, cc_toolchain, feature_configuration, obje
         arguments = [args],
         env = env,
         execution_requirements = {k: "" for k in execution_requirements_keys},
-        inputs = depset(transitive = [cc_toolchain.all_files, objects]),
+        inputs = depset(transitive = [
+            cc_toolchain._files_for_action(ACTION_NAMES.cpp_link_static_library, feature_configuration, cc_toolchain.all_files),
+            objects,
+        ]),
         outputs = [static_library],
         use_default_shell_env = True,
         mnemonic = "CppTransitiveArchive",
@@ -149,7 +152,9 @@ def _validate_static_library(*, name, actions, cc_toolchain, feature_configurati
         execution_requirements = {k: "" for k in execution_requirements_keys},
         inputs = depset(
             direct = [static_library],
-            transitive = [cc_toolchain.all_files],
+            transitive = [
+                cc_toolchain._files_for_action(ACTION_NAMES.validate_static_library, feature_configuration, cc_toolchain.all_files),
+            ],
         ),
         outputs = [validation_output],
         use_default_shell_env = True,

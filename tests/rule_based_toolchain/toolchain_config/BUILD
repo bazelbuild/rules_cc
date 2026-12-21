@@ -1,6 +1,8 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_testing//lib:util.bzl", "util")
 load("//cc:cc_binary.bzl", "cc_binary")
+load("//cc:cc_static_library.bzl", "cc_static_library")
 load("//cc/private/toolchain:unix_cc_toolchain_config.bzl", unix_config = "cc_toolchain_config")  # buildifier: disable=bzl-visibility
 load("//cc/private/toolchain:windows_cc_toolchain_config.bzl", windows_config = "cc_toolchain_config")  # buildifier: disable=bzl-visibility
 load("//cc/toolchains:args.bzl", "cc_args")
@@ -16,7 +18,7 @@ load("//cc/toolchains/args:sysroot.bzl", "cc_sysroot")
 load("//cc/toolchains/impl:external_feature.bzl", "cc_external_feature")
 load("//cc/toolchains/impl:toolchain_config.bzl", "cc_legacy_file_group", "cc_toolchain_config")
 load("//tests/rule_based_toolchain:analysis_test_suite.bzl", "analysis_test_suite")
-load(":toolchain_config_test.bzl", "TARGETS", "TESTS", "linker_files_test")
+load(":toolchain_config_test.bzl", "TARGETS", "TESTS", "action_files_tests")
 
 util.helper_target(
     cc_feature_set,
@@ -324,13 +326,23 @@ analysis_test_suite(
 )
 
 cc_tool_map(
-    name = "link_tools",
-    tools = {"//cc/toolchains/actions:link_actions": "//tests/rule_based_toolchain/testdata:bin_wrapper"},
+    name = "action_tools",
+    tools = {
+        "//cc/toolchains/actions:ar_actions": "//tests/rule_based_toolchain/testdata:bin_wrapper",
+        "//cc/toolchains/actions:c_compile": "c_compile_tool",
+        "//cc/toolchains/actions:link_actions": "//tests/rule_based_toolchain/testdata:bin_wrapper",
+        "//cc/toolchains/actions:lto_backend": "//tests/rule_based_toolchain/testdata:bin_wrapper",
+        "//cc/toolchains/actions:strip": "//tests/rule_based_toolchain/testdata:bin_wrapper",
+        "//cc/toolchains/actions:validate_static_library": "//tests/rule_based_toolchain/testdata:bin_wrapper",
+    },
 )
 
 cc_args(
     name = "enabled_args",
-    actions = ["//cc/toolchains/actions:cpp_link_executable"],
+    actions = [
+        "//cc/toolchains/actions:cpp_link_executable",
+        "//cc/toolchains/actions:cpp_link_static_library",
+    ],
     args = ["--enabled"],
     data = ["//tests/rule_based_toolchain/testdata:file1"],
     requires_any_of = [
@@ -346,7 +358,12 @@ cc_feature_constraint(
 
 cc_args(
     name = "disabled_args",
-    actions = ["//cc/toolchains/actions:cpp_link_executable"],
+    actions = [
+        "//cc/toolchains/actions:cpp_link_executable",
+        "//cc/toolchains/actions:cpp_link_static_library",
+        "//cc/toolchains/actions:lto_backend",
+        "//cc/toolchains/actions:strip",
+    ],
     args = ["--disabled"],
     data = ["//tests/rule_based_toolchain/testdata:file2"],
     requires_any_of = ["unless_simple"],
@@ -354,7 +371,12 @@ cc_args(
 
 cc_args(
     name = "other_action",
-    actions = ["//cc/toolchains/actions:cpp_link_dynamic_library"],
+    actions = [
+        "//cc/toolchains/actions:cpp_link_dynamic_library",
+        "//cc/toolchains/actions:lto_backend",
+        "//cc/toolchains/actions:strip",
+        "//cc/toolchains/actions:validate_static_library",
+    ],
     data = ["//tests/rule_based_toolchain/testdata:multiple1"],
 )
 
@@ -374,32 +396,53 @@ cc_feature(
     feature_name = "disabled_owner",
 )
 
+cc_feature(
+    name = "supports_start_end_lib",
+    feature_name = "supports_start_end_lib",
+)
+
 cc_toolchain(
-    name = "link_toolchain",
+    name = "action_toolchain",
     args = [
         "enabled_args",
         "disabled_args",
         "other_action",
     ],
-    enabled_features = ["implies_simple_feature"],
+    enabled_features = [
+        "implies_simple_feature",
+        "supports_start_end_lib",
+        "//cc/toolchains/args/thin_lto:feature",
+    ],
     known_features = [
         "simple_feature",
         "simple_feature2",
         "disabled_owner",
     ],
     tags = ["manual"],
-    tool_map = "link_tools",
+    tool_map = "action_tools",
 )
 
 toolchain(
-    name = "link_registration",
-    toolchain = "link_toolchain",
+    name = "action_registration",
+    toolchain = "action_toolchain",
     toolchain_type = "//cc:toolchain_type",
+)
+
+write_file(
+    name = "source",
+    out = "source.c",
+    content = ["int main(void) { return 0; }"],
 )
 
 util.helper_target(
     cc_binary,
     name = "link_target",
+    srcs = ["source.c"],
 )
 
-linker_files_test(name = "linker_files_test")
+util.helper_target(
+    cc_static_library,
+    name = "archive_target",
+)
+
+action_files_tests()

@@ -589,7 +589,6 @@ def _create_lto_backend_artifacts(
         lto_output_root_prefix = lto_output_root_prefix,
         lto_obj_root_prefix = lto_obj_root_prefix,
         feature_configuration = feature_configuration,
-        cc_toolchain = cc_toolchain,
         use_pic = use_pic,
         should_create_per_object_debug_info = should_create_per_object_debug_info,
         build_variables = build_variables,

@@ -183,7 +183,7 @@ def get_cc_toolchain_provider(ctx, attributes):
 
     fdo_context = create_fdo_context(
         llvm_profdata = cc_helper.tool_path(tool_paths, "llvm-profdata", feature_configuration, ACTION_NAMES.llvm_profdata),
-        all_files = attributes.all_files,
+        all_files = attributes.files_for_action(ACTION_NAMES.llvm_profdata, feature_configuration, attributes.all_files),
         zipper = attributes.zipper,
         cc_toolchain_config_info = toolchain_config_info,
         coverage_enabled = ctx.configuration.coverage_enabled,
@@ -284,7 +284,7 @@ def get_cc_toolchain_provider(ctx, attributes):
         as_files = attributes.as_files,
         ar_files = attributes.ar_files,
         linker_files = attributes.linker_files,
-        linker_files_by_action = attributes.linker_files_by_action,
+        files_for_action = attributes.files_for_action,
         if_so_builder = attributes.if_so_builder,
         dwp_files = attributes.dwp_files,
         coverage_files = attributes.coverage_files,

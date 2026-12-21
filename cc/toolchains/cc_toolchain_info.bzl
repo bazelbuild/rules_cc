@@ -254,7 +254,7 @@ ToolchainConfigInfo = provider(
         "artifact_name_patterns": "Sequence[ArtifactNamePatternInfo] A artifact name patterns for this toolchain",
         "make_variables": "Sequence[MakeVariableInfo] Make variable substitutions for this toolchain",
         "files": "(dict[ActionTypeInfo, depset[File]]) Files required for the toolchain, keyed by the action type.",
-        "linker_files": "Maps each link action name to (required features, excluded features, files) groups.",
+        "files_by_action": "Maps each action name to (required features, excluded features, files) groups.",
         "allowlist_include_directories": "(depset[DirectoryInfo]) Built-in include directories implied by this toolchain's args and tools that should be allowlisted in Bazel's include checker",
         "allowlist_absolute_include_directories": "(List[str]) Built-in include directories allowed the sandbox. Use with care",
         "legacy_tools": "(Sequence[LegacyToolInfo]) Legacy tools specified by path rather than by label",

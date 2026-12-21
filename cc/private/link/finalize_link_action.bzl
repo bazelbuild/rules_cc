@@ -235,17 +235,11 @@ def finalize_link_action(
             action_name = action_name,
         )
 
-    if link_type.linker_or_archiver == USE_ARCHIVER:
-        linker_files = cc_toolchain._ar_files
-    elif action_name in cc_toolchain._linker_files_by_action:
-        linker_files = depset(transitive = [
-            files
-            for required, excluded, files in cc_toolchain._linker_files_by_action[action_name]
-            if all([feature_configuration.is_enabled(f) for f in required]) and
-               not any([feature_configuration.is_enabled(f) for f in excluded])
-        ])
-    else:
-        linker_files = cc_toolchain._linker_files
+    linker_files = cc_toolchain._files_for_action(
+        action_name,
+        feature_configuration,
+        cc_toolchain._ar_files if link_type.linker_or_archiver == USE_ARCHIVER else cc_toolchain._linker_files,
+    )
 
     # Compute the set of inputs - we only need stable order here.
     dependency_inputs = depset(

@@ -82,12 +82,16 @@ def create_debug_packager_actions(
     # The actions form an n-ary tree with n == MAX_INPUTS_PER_DWP_ACTION. The tree is fuller
     # at the leaves than the root, but that both increases parallelism and reduces the final
     # action's input size.
+    # Match the legacy tool path precedence in _new_dwp_action.
+    dwp_files = cc_toolchain._dwp_files
+    if not cc_toolchain._tool_paths.get("dwp"):
+        dwp_files = cc_toolchain._files_for_action(ACTION_NAMES.dwp, feature_configuration, dwp_files)
     packager = _create_intermediate_dwp_packagers(
         ctx,
         dwp_output,
         cc_toolchain,
         feature_configuration,
-        cc_toolchain._dwp_files,
+        dwp_files,
         dwo_files_list,
         1,
     )

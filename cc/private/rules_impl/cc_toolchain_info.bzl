@@ -95,7 +95,7 @@ def _create_cc_toolchain_info(
         objcopy_files,
         aggregate_ddi,
         generate_modmap,
-        linker_files_by_action = {},
+        files_for_action = lambda action_name, feature_configuration, fallback: fallback,
         grep_includes_execution_platform = None,
         disallowed_copts_infos = [],
         extra_cpp_configuration = None):
@@ -129,7 +129,7 @@ def _create_cc_toolchain_info(
         _tool_paths = tool_paths,
         _solib_dir = solib_dir,
         _linker_files = linker_files,
-        _linker_files_by_action = linker_files_by_action,
+        _files_for_action = files_for_action,
         _coverage_files = coverage_files,
         _fdo_context = fdo_context,
         _compiler_files = compiler_files,
@@ -221,7 +221,7 @@ CcToolchainInfo, _ = provider(
         "_tool_paths": "INTERNAL API, DO NOT USE!",
         "_solib_dir": "INTERNAL API, DO NOT USE!",
         "_linker_files": "INTERNAL API, DO NOT USE!",
-        "_linker_files_by_action": "INTERNAL API, DO NOT USE!",
+        "_files_for_action": "INTERNAL API, DO NOT USE!",
         "_coverage_files": "INTERNAL API, DO NOT USE!",
         # WARNING: We don't like FdoContext. Its fdoProfilePath is pure path
         # and that is horrible as it breaks many Bazel assumptions! Don't do bad stuff with it, don't

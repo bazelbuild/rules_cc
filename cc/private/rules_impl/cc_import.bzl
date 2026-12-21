@@ -88,7 +88,7 @@ def _create_archive_action(
         inputs = depset(
             direct = object_files,
             transitive = [
-                cc_toolchain.all_files,
+                cc_toolchain._files_for_action(CPP_LINK_STATIC_LIBRARY_ACTION_NAME, feature_configuration, cc_toolchain.all_files),
             ],
         ),
         use_default_shell_env = True,

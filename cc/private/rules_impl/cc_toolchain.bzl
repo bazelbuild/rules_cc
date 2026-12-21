@@ -14,6 +14,7 @@
 
 """Starlark implementation of cc_toolchain rule."""
 
+load("//cc:action_names.bzl", "ACTION_NAME_GROUPS")
 load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/common:cc_helper.bzl", "cc_helper")
 load("//cc/common:semantics.bzl", "semantics")
@@ -88,7 +89,7 @@ def _single_file(ctx, attr_name):
 def _attributes(ctx):
     latebound_libc = _latebound_libc(ctx, "libc_top", "_libc_top")
     libc = _files(ctx, latebound_libc)
-    linker_files_by_action = {}
+    files_by_action = {}
 
     if ctx.attr.toolchain_config:
         for key in CC_TOOLCHAIN_CONFIG_PUBLIC_ATTRS.keys():
@@ -135,11 +136,23 @@ def _attributes(ctx):
         all_files = depset(transitive = legacy_file_groups.values())
         legacy_file_groups["coverage_files"] = legacy_file_groups["coverage_files"] or all_files
         linker_files = legacy_file_groups.pop("linker_files")
-        common = _full_inputs_for_link(ctx, depset(), libc)
-        linker_files_by_action = {
-            name: [((), (), common)] + groups
-            for name, groups in toolchain_config_info.linker_files.items()
+        common_link_files = _full_inputs_for_link(ctx, depset(), libc)
+        files_by_action = {
+            name: [((), (), common_link_files)] + groups if name in ACTION_NAME_GROUPS.all_cc_link_actions else groups
+            for name, groups in toolchain_config_info.files_by_action.items()
         }
+
+    def files_for_action(action_name, feature_configuration, fallback):
+        # Legacy toolchains and actions without a tool mapping keep their original inputs.
+        groups = files_by_action.get(action_name)
+        if not groups:
+            return fallback
+        return depset(transitive = [
+            files
+            for required, excluded, files in groups
+            if all([feature_configuration.is_enabled(f) for f in required]) and
+               not any([feature_configuration.is_enabled(f) for f in excluded])
+        ])
 
     return struct(
         supports_param_files = ctx.attr.supports_param_files,
@@ -160,7 +173,7 @@ def _attributes(ctx):
         module_map_artifact = _single_file(ctx, "module_map"),
         all_files_including_libc = depset(transitive = [all_files, libc]),
         zipper = ctx.file._zipper,
-        linker_files_by_action = linker_files_by_action,
+        files_for_action = files_for_action,
         linker_files = _full_inputs_for_link(ctx, linker_files, libc),
         cc_toolchain_label = ctx.label,
         compiler_files_without_includes = _files(ctx, "compiler_files_without_includes"),
