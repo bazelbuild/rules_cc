@@ -267,6 +267,8 @@ TARGETS = [
     ":with_make_vars",
     ":with_make_vars_env",
     ":iterate_over_optional",
+    ":propeller_compile_args",
+    ":propeller_link_args",
     ":good_env_format",
     ":good_env_format_optional",
     ":genrule_data_with_env_format",
@@ -471,6 +473,31 @@ def _good_env_format_optional_test(env, targets):
         )],
     )])
 
+def _propeller_profile_args_test(env, targets):
+    compile_args = env.expect.that_value(
+        convert_args(targets.propeller_compile_args[ArgsInfo]),
+        factory = _CONVERTED_ARGS,
+    )
+    compile_args.flag_sets().contains_exactly([flag_set(
+        actions = ["c++-compile", "c-compile", "lto-backend"],
+        flag_groups = [flag_group(
+            flags = ["-fbasic-block-sections=list=%{propeller_optimize_cc_path}"],
+            expand_if_available = "propeller_optimize_cc_path",
+        )],
+    )])
+
+    link_args = env.expect.that_value(
+        convert_args(targets.propeller_link_args[ArgsInfo]),
+        factory = _CONVERTED_ARGS,
+    )
+    link_args.flag_sets().contains_exactly([flag_set(
+        actions = ["c++-link-executable"],
+        flag_groups = [flag_group(
+            flags = ["-Wl,--symbol-ordering-file=%{propeller_optimize_ld_path}"],
+            expand_if_available = "propeller_optimize_ld_path",
+        )],
+    )])
+
 # @unsorted-dict-items
 TESTS = {
     "simple_test": _simple_test,
@@ -488,6 +515,7 @@ TESTS = {
     ),
     "good_env_format_test": _good_env_format_test,
     "good_env_format_optional_test": _good_env_format_optional_test,
+    "propeller_profile_args_test": _propeller_profile_args_test,
     "with_make_vars_test": _with_make_vars_test,
     "with_make_vars_env_test": _with_make_vars_env_test,
 }

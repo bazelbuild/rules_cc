@@ -42,7 +42,8 @@ be <code>main</code>.
 <li><code><var>name</var>.stripped</code> (only built if explicitly requested): A stripped
   version of the binary. <code>strip -g</code> is run on the binary to remove debug
   symbols.  Additional strip options can be provided on the command line using
-  <code>--stripopt=-foo</code>.</li>
+  <code>--stripopt=-foo</code>. This output does not include the target's
+  <code>data</code> dependencies or runfiles.</li>
 <li><code><var>name</var>.dwp</code> (only built if explicitly requested): If
   <a href="https://gcc.gnu.org/wiki/DebugFission">Fission</a> is enabled: a debug
   information package file suitable for debugging remotely deployed binaries. Else: an

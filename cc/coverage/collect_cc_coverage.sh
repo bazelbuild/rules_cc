@@ -16,8 +16,9 @@
 # This script collects code coverage data for C++ sources, after the tests
 # were executed.
 #
-# Bazel C++ code coverage collection support is poor and limited. There is
-# an ongoing effort to improve this (tracking issue #1118).
+# Bazel C++ code coverage collection support is poor and limited. There is an
+# ongoing effort to improve this (tracking issue
+# https://github.com/bazelbuild/bazel/issues/5885).
 #
 # Bazel uses the lcov tool for gathering coverage data. There is also
 # an experimental support for clang llvm coverage, which uses the .profraw

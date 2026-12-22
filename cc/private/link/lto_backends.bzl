@@ -107,7 +107,7 @@ def create_lto_backends(
 
     if include_link_static_in_lto_indexing:
         for lib in static_libraries_to_link:
-            if not lib._contains_objects:
+            if not lib._contains_objects or lib._link_as_archive:
                 continue
             pic = (prefer_pic_libs and lib.pic_static_library != None) or \
                   lib.static_library == None
@@ -132,7 +132,8 @@ def create_lto_backends(
     all_bitcode_depset = depset(all_bitcode)
     lto_outputs = []
     for lib in static_libraries_to_link:
-        if not lib._contains_objects:
+        # `link_as_archive` libraries are linked via their archive; see lto_indexing_action.bzl.
+        if not lib._contains_objects or lib._link_as_archive:
             continue
         pic = (prefer_pic_libs and lib.pic_static_library != None) or \
               lib.static_library == None

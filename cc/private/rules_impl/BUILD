@@ -256,6 +256,7 @@ bzl_library(
         "//cc/common:feature_names",
         "//cc/common:semantics",
         "//cc/private:graph_node_info",
+        "//cc/private/link:library_to_link",
         "@bazel_skylib//lib:paths",
     ],
 )

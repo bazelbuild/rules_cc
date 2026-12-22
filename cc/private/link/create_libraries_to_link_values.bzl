@@ -207,7 +207,8 @@ def _add_static_library_to_link(
     # start-lib/end-lib library: adds its input object files.
     # TODO(bazel-team): Figure out if PicArchives are actually used. For it to be used, both
     # linkingStatically and linkShared must me true, we must be in opt mode and cpu has to be k8
-    if use_start_end_lib and library._contains_objects:
+    # Libraries that requested `link_as_archive` always use the archive branch below.
+    if use_start_end_lib and library._contains_objects and not library._link_as_archive:
         # If we had any LTO artifacts, lto_map whould be non-null. In that case,
         # we should have created a thinlto_param_file which the LTO indexing
         # step will populate with the exec paths that correspond to the LTO

@@ -292,6 +292,13 @@ this library to be textually included by sources in dependent rules.
 <p>This is the location for declaring header files that cannot be compiled on their own;
  that is, they always need to be textually included by other source files to build valid
  code.</p>
+<p>This is also used to re-export self-contained headers whose canonical
+ <code>hdrs</code> declaration lives on a dependency (for example, from wrapper
+ targets). Keeping each header in <code>hdrs</code> on exactly one
+ <code>cc_library</code> avoids duplicate <code>parse_headers</code> actions and
+ duplicate header module definitions when <code>header_modules</code> is enabled,
+ while still allowing direct dependents to include the re-exported headers under
+ <code>layering_check</code>.</p>
 """,
         ),
         "deps": attr.label_list(
@@ -342,9 +349,7 @@ it's understood as a repository-relative path.
 
 <p>The prefix in the <code>include_prefix</code> attribute is added after this prefix is
 stripped.
-
-<p>This attribute is only legal under <code>third_party</code>.
-"""),
+""" + semantics.strip_include_prefix_extra_docs),
         "include_prefix": attr.string(doc = """
 The prefix to add to the paths of the headers of this rule.
 
@@ -358,9 +363,7 @@ dependent rules would include it as <code>#include "mylib/bar.h"</code> instead 
 
 <p>The prefix in the <code>strip_include_prefix</code> attribute is removed before this
 prefix is added.
-
-<p>This attribute is only legal under <code>third_party</code>.
-"""),
+""" + semantics.include_prefix_extra_docs),
         "alwayslink": attr.bool(default = False, doc = """
 If 1, any binary that depends (directly or indirectly) on this C++
 library will link in all the object files for the files listed in

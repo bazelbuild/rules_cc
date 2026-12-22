@@ -72,6 +72,28 @@ util.helper_target(
 
 util.helper_target(
     cc_args,
+    name = "propeller_compile_args",
+    actions = [
+        "//cc/toolchains/actions:c_compile",
+        "//cc/toolchains/actions:cpp_compile",
+        "//cc/toolchains/actions:lto_backend",
+    ],
+    args = ["-fbasic-block-sections=list={profile}"],
+    format = {"profile": "//cc/toolchains/variables:propeller_optimize_cc_path"},
+    requires_not_none = "//cc/toolchains/variables:propeller_optimize_cc_path",
+)
+
+util.helper_target(
+    cc_args,
+    name = "propeller_link_args",
+    actions = ["//cc/toolchains/actions:cpp_link_executable"],
+    args = ["-Wl,--symbol-ordering-file={profile}"],
+    format = {"profile": "//cc/toolchains/variables:propeller_optimize_ld_path"},
+    requires_not_none = "//cc/toolchains/variables:propeller_optimize_ld_path",
+)
+
+util.helper_target(
+    cc_args,
     name = "build_setting_format",
     actions = ["//tests/rule_based_toolchain/actions:all_compile"],
     args = ["{min_os_flag}"],
