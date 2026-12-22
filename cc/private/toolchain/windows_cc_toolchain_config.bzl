@@ -33,7 +33,7 @@ load(
 )
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
-load("@rules_cc//cc/toolchains:feature_injection.bzl", "FeatureInfo", "convert_feature")
+load("@rules_cc//cc/toolchains:feature_injection.bzl", "FeatureInfo", "convert_extra_features")
 
 all_compile_actions = [
     ACTION_NAMES.c_compile,
@@ -822,10 +822,14 @@ def _impl(ctx):
             ],
         )
 
-        default_compile_flags_list = [
+        # MASM accepts preprocessor defines, but not C/C++ compiler flags.
+        # Keep the existing defines for compatibility with assembly sources that may rely on them.
+        default_assemble_flags_list = [
             "/DNOMINMAX",
             "/D_CRT_SECURE_NO_DEPRECATE",
             "/D_CRT_SECURE_NO_WARNINGS",
+        ]
+        default_compile_flags_list = default_assemble_flags_list + [
             "/bigobj",
             "/Zm500",
             "/EHsc",
@@ -835,6 +839,7 @@ def _impl(ctx):
             "/wd4996",
         ]
         if ctx.attr.win32_winnt_flag:
+            default_assemble_flags_list.append(ctx.attr.win32_winnt_flag)
             default_compile_flags_list.append(ctx.attr.win32_winnt_flag)
 
         default_compile_flags_feature = feature(
@@ -842,8 +847,15 @@ def _impl(ctx):
             enabled = True,
             flag_sets = [
                 flag_set(
+                    actions = [ACTION_NAMES.assemble],
+                    flag_groups = [
+                        flag_group(
+                            flags = default_assemble_flags_list + ctx.attr.default_compile_flags,
+                        ),
+                    ],
+                ),
+                flag_set(
                     actions = [
-                        ACTION_NAMES.assemble,
                         ACTION_NAMES.preprocess_assemble,
                         ACTION_NAMES.linkstamp_compile,
                         ACTION_NAMES.c_compile,
@@ -1802,8 +1814,10 @@ def _impl(ctx):
     )
     features.extend([windows_quoting_for_param_files_feature, cpp_modules_feature, cpp_module_modmap_file_feature, cpp20_module_compile_flags_feature])
 
-    extra_rules_based_features = depset(ctx.attr.extra_enabled_features + ctx.attr.extra_known_features)
-    features.extend([convert_feature(extra_feature[FeatureInfo], enabled = extra_feature in ctx.attr.extra_enabled_features) for extra_feature in extra_rules_based_features.to_list()])
+    features.extend(convert_extra_features(
+        enabled = ctx.attr.extra_enabled_features,
+        known = ctx.attr.extra_known_features,
+    ))
 
     return cc_common.create_cc_toolchain_config_info(
         ctx = ctx,

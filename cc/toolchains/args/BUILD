@@ -91,6 +91,7 @@ filegroup(
         "//cc/toolchains/args/strip_debug_symbols:srcs",
         "//cc/toolchains/args/strip_flags:srcs",
         "//cc/toolchains/args/thin_lto:srcs",
+        "//cc/toolchains/args/trace:srcs",
     ],
 )
 

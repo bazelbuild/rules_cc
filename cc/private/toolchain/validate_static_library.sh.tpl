@@ -40,7 +40,7 @@ set -eu
 SYMBOLS="$2.symbols"
 DUPLICATE_SYMBOLS="$2.duplicates"
 trap 'rm -f "$SYMBOLS" "$DUPLICATE_SYMBOLS"' EXIT
-"%{nm}" -A -g -P %{nm_extra_args} "$1" > "$SYMBOLS"
+"%{nm}" -A -g -P "$1" > "$SYMBOLS"
 sed -E -e 's/.*\[([^][]+)\]: (.+) ([A-TX-Z]) [a-f0-9]+ [a-f0-9]+/\1: \3 \2/g' -e t -e d \
   < "$SYMBOLS" > "$DUPLICATE_SYMBOLS"
 LC_ALL=C sort -k 3 < "$DUPLICATE_SYMBOLS" > "$SYMBOLS"

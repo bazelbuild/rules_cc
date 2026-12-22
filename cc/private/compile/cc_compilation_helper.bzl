@@ -16,6 +16,7 @@
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load(
     "//cc/common:cc_helper_internal.bzl",
+    "extensions",
     "get_relative_path",
     "package_source_root",
     "repository_exec_path",
@@ -119,6 +120,7 @@ def _compute_public_headers(
             headers = public_headers_artifacts + non_module_map_headers,
             module_map_headers = public_headers_artifacts,
             virtual_include_path = None,
+            virtual_include_symlink_prefix = None,
             virtual_to_original_headers = [],
         )
 
@@ -154,12 +156,13 @@ def _compute_public_headers(
                 headers = virtual_headers,
                 module_map_headers = module_map_headers,
                 virtual_include_path = include_paths.keys()[0],
+                virtual_include_symlink_prefix = None,
                 virtual_to_original_headers = virtual_to_original_headers_list,
             )
 
     module_map_headers = []
     virtual_to_original_headers_list = []
-    source_package_path = package_source_root(label.workspace_name, label.package, is_sibling_repository_layout)
+    source_package_path = package_source_root(label.repo_name, label.package, is_sibling_repository_layout)
     if shorten_virtual_includes:
         virtual_include_dir = paths.join(_VIRTUAL_INCLUDES_DIR, "%x" % hash(paths.join(source_package_path, label.name)))
     else:
@@ -190,10 +193,12 @@ def _compute_public_headers(
         module_map_headers.append(original_header)
 
     virtual_headers = module_map_headers + non_module_map_headers
+    virtual_include_path = paths.join(binfiles_dir, virtual_include_dir)
     return struct(
         headers = virtual_headers,
         module_map_headers = module_map_headers,
-        virtual_include_path = paths.join(binfiles_dir, virtual_include_dir),
+        virtual_include_path = virtual_include_path,
+        virtual_include_symlink_prefix = virtual_include_path + "/",
         virtual_to_original_headers = virtual_to_original_headers_list,
     )
 
@@ -203,7 +208,7 @@ def _generates_header_module(feature_configuration, public_headers, private_head
            generate_action
 
 def _header_module_artifact(actions, label, is_sibling_repository_layout, suffix, extension):
-    object_dir = paths.join(paths.join(package_source_root(label.workspace_name, label.package, is_sibling_repository_layout), "_objs"), label.name)
+    object_dir = paths.join(paths.join(package_source_root(label.repo_name, label.package, is_sibling_repository_layout), "_objs"), label.name)
     base_name = label.name.split("/")[-1]
     output_path = paths.join(object_dir, base_name + suffix + extension)
     return actions.declare_shareable_artifact(output_path)
@@ -406,6 +411,719 @@ def _create_module_map_action(
 
     actions.write(module_map.file, content = content, is_executable = True, mnemonic = "CppModuleMap")
 
+def _non_source_rel_path(hdr):
+    # Derived File paths are normalized as `<root.path>/<rel_path>`; slicing
+    # avoids `paths.relativize`, which splits and normalizes both paths on
+    # every header.
+    root_path = hdr.root.path
+    return hdr.path[len(root_path) + 1:] if root_path else hdr.path
+
+def _non_source_rel_dir(hdr):
+    rel_path = _non_source_rel_path(hdr)
+    slash = rel_path.rfind("/")
+    return rel_path[:slash] if slash != -1 else ""
+
+def _join_root_path(root_path, rel_dir):
+    if not rel_dir or rel_dir == ".":
+        return root_path
+    return root_path + "/" + rel_dir if root_path else rel_dir
+
+def _hdr_exec_prefix(hdr, sibling_repo_layout):
+    if sibling_repo_layout and hdr.owner and hdr.owner.workspace_name:
+        return repository_exec_path(hdr.owner.workspace_name, True)
+    return ""
+
+def _has_foreign_dep_root(deps, repo_path, bin_include_dir, gen_include_dir):
+    """Returns True if any dep may originate from an output root other than this target's.
+
+    Even when all of this target's own headers live in `(binfiles_dir, genfiles_dir)`,
+    a dependency evaluated in another root can declare `includes` that only carry
+    that foreign root's prefix. Checking each dep's small `quote_includes` depset
+    lets single-root targets skip scanning transitive `includes` / `system_includes`.
+    """
+
+    # create_compilation_context normalizes "" to "." via paths.normalize.
+    norm_repo_path = repo_path or "."
+    for d in deps:
+        if d.external_includes:
+            return True
+        if not d.quote_includes:
+            # Conservative fallback for raw `create_compilation_context` deps
+            # that omit `quote_includes`.
+            if d.includes or d.system_includes or d.headers:
+                return True
+            continue
+        for q in d.quote_includes.to_list():
+            if q != norm_repo_path and q != bin_include_dir and q != gen_include_dir:
+                return True
+    return False
+
+def _gendir_include_dirs_from_flags(user_compile_flags, cxx_flags, conly_flags, binfiles_dir, genfiles_dir):
+    """Extracts root-relative include directories from `-I`/`-iquote`/`-isystem` flags under `binfiles_dir`/`genfiles_dir`."""
+    if not binfiles_dir and not genfiles_dir:
+        return None
+    check_gen = bool(genfiles_dir) and genfiles_dir != binfiles_dir
+    dirs = None
+    for flags in (user_compile_flags, cxx_flags, conly_flags):
+        if not flags:
+            continue
+        has_root = False
+        for flag in flags:
+            if (binfiles_dir and binfiles_dir in flag) or (check_gen and genfiles_dir in flag):
+                has_root = True
+                break
+        if not has_root:
+            continue
+        num_flags = len(flags)
+        roots = (binfiles_dir, genfiles_dir) if check_gen else (binfiles_dir,)
+        for i, flag in enumerate(flags):
+            val = None
+            for prefix in ("-isystem", "-iquote", "-I"):
+                if flag == prefix and i + 1 < num_flags:
+                    val = flags[i + 1].strip()
+                    break
+                if flag.startswith(prefix) and len(flag) > len(prefix):
+                    val = flag[len(prefix):].strip()
+                    break
+            if val != None:
+                for root in roots:
+                    if not root:
+                        continue
+                    if val == root:
+                        if dirs == None:
+                            dirs = {}
+                        dirs[""] = True
+                        break
+                    if val.startswith(root + "/"):
+                        rel = paths.normalize(val[len(root) + 1:])
+                        if rel == ".":
+                            rel = ""
+                        elif rel == ".." or rel.startswith("../"):
+                            break
+                        if dirs == None:
+                            dirs = {}
+                        dirs[rel] = True
+                        break
+    return dirs
+
+def _is_virtual_include_header(hdr):
+    short_path = hdr.short_path
+    return (
+        short_path.startswith(_VIRTUAL_INCLUDES_DIR + "/") or
+        ("/" + _VIRTUAL_INCLUDES_DIR + "/") in short_path
+    )
+
+def _collect_dep_non_source_headers(deps, binfiles_dir, genfiles_dir):
+    headers = []
+    foreign_headers = []
+    for d in deps:
+        for hdr in d.direct_public_headers:
+            if not hdr.is_source and not _is_virtual_include_header(hdr):
+                headers.append(hdr)
+                r = hdr.root.path
+                if r != binfiles_dir and r != genfiles_dir:
+                    foreign_headers.append(hdr)
+        if d.direct_private_headers:
+            for hdr in d.direct_private_headers:
+                if not hdr.is_source and not _is_virtual_include_header(hdr):
+                    headers.append(hdr)
+                    r = hdr.root.path
+                    if r != binfiles_dir and r != genfiles_dir:
+                        foreign_headers.append(hdr)
+        if d.direct_textual_headers:
+            for hdr in d.direct_textual_headers:
+                if not hdr.is_source and not _is_virtual_include_header(hdr):
+                    headers.append(hdr)
+                    r = hdr.root.path
+                    if r != binfiles_dir and r != genfiles_dir:
+                        foreign_headers.append(hdr)
+    return headers, foreign_headers
+
+def _collect_inc_list(direct_dirs, transitive_depsets):
+    if not transitive_depsets:
+        return direct_dirs
+    if not direct_dirs and len(transitive_depsets) == 1:
+        return transitive_depsets[0].to_list()
+    return depset(
+        direct = direct_dirs,
+        transitive = transitive_depsets,
+    ).to_list()
+
+def _collect_dir_set(direct_dirs, transitive_depsets):
+    if not direct_dirs and not transitive_depsets:
+        return {}
+    return {inc: True for inc in _collect_inc_list(direct_dirs, transitive_depsets)}
+
+def _collect_public_include_sets(
+        external,
+        system_include_paths_requested,
+        external_include_dirs,
+        system_include_dirs,
+        include_dirs,
+        deps):
+    if external:
+        ext_transitive = (
+            [d.external_includes for d in deps if d.external_includes] +
+            [d.system_includes for d in deps if d.system_includes] +
+            [d.includes for d in deps if d.includes]
+        )
+        return _collect_dir_set(external_include_dirs, ext_transitive), {}, {}
+
+    ext_set = _collect_dir_set(
+        external_include_dirs,
+        [d.external_includes for d in deps if d.external_includes],
+    )
+    if system_include_paths_requested:
+        sys_transitive = (
+            [d.system_includes for d in deps if d.system_includes] +
+            [d.includes for d in deps if d.includes]
+        )
+        return ext_set, _collect_dir_set(system_include_dirs + include_dirs, sys_transitive), {}
+
+    sys_set = _collect_dir_set(
+        system_include_dirs,
+        [d.system_includes for d in deps if d.system_includes],
+    )
+    inc_set = _collect_dir_set(
+        include_dirs,
+        [d.includes for d in deps if d.includes],
+    )
+    return ext_set, sys_set, inc_set
+
+def _build_header_queries(headers, sibling_repo_layout):
+    """Indexes unique ancestor directories of `headers` for fast include-dir matching.
+
+    Instead of hashing every transitive include dir into a large Starlark dict on
+    each target, we index only the unique ancestor directories of `headers`
+    (deduplicated by `hdr.dirname`, keyed separately for tree artifacts) and scan
+    flattened include-dir lists against this small dict.
+    """
+    wanted_dirs = {}
+    tree_headers = []
+    seen_keys = {}
+    for hdr in headers:
+        exec_prefix = _hdr_exec_prefix(hdr, sibling_repo_layout)
+        if hdr.is_directory:
+            dedup_key = ("D", hdr.path, exec_prefix)
+        elif exec_prefix:
+            dedup_key = (hdr.dirname, exec_prefix)
+        else:
+            dedup_key = hdr.dirname
+        if dedup_key in seen_keys:
+            continue
+        seen_keys[dedup_key] = True
+
+        root_path = hdr.root.path
+        rel_path = _non_source_rel_path(hdr)
+        if exec_prefix:
+            wanted_dirs.setdefault(exec_prefix, []).append((root_path, ""))
+        else:
+            wanted_dirs.setdefault("", []).append((root_path, ""))
+            wanted_dirs.setdefault(".", []).append((root_path, ""))
+        if hdr.is_directory:
+            tree_headers.append((root_path, rel_path, exec_prefix))
+
+        cur = rel_path
+        for _ in range(cur.count("/")):
+            cur = cur[:cur.rfind("/")]
+            key = get_relative_path(exec_prefix, cur) if exec_prefix else cur
+            wanted_dirs.setdefault(key, []).append((root_path, cur))
+    return wanted_dirs, tree_headers
+
+def _find_missing_root_dirs(wanted_dirs, tree_headers, inc_list):
+    """Returns a dict of root-prefixed include dirs matching `wanted_dirs`/`tree_headers` absent from `inc_list`."""
+    if not inc_list:
+        return None
+    needed = None
+    if tree_headers:
+        tree_specs = []
+        for root_path, rel_path, exec_prefix in tree_headers:
+            if exec_prefix:
+                tree_exec = get_relative_path(exec_prefix, rel_path)
+                tree_specs.append((root_path, tree_exec, tree_exec + "/", exec_prefix))
+            else:
+                tree_specs.append((root_path, rel_path, rel_path + "/", ""))
+        for inc in inc_list:
+            if inc in wanted_dirs:
+                if needed == None:
+                    needed = {}
+                for root_path, rel_dir in wanted_dirs[inc]:
+                    needed[_join_root_path(root_path, rel_dir)] = True
+            if inc:
+                for root_path, tree_path, tree_slash, exec_prefix in tree_specs:
+                    if inc == tree_path or inc.startswith(tree_slash):
+                        if needed == None:
+                            needed = {}
+                        if exec_prefix:
+                            needed[get_relative_path(root_path, paths.relativize(inc, exec_prefix))] = True
+                        else:
+                            needed[_join_root_path(root_path, inc)] = True
+    else:
+        for inc in inc_list:
+            if inc in wanted_dirs:
+                if needed == None:
+                    needed = {}
+                for root_path, rel_dir in wanted_dirs[inc]:
+                    needed[_join_root_path(root_path, rel_dir)] = True
+    if needed == None:
+        return None
+    for inc in inc_list:
+        if inc in needed:
+            needed.pop(inc)
+            if not needed:
+                return None
+    return needed
+
+def _propagate_public_categories(
+        headers,
+        sibling_repo_layout,
+        external,
+        system_include_paths_requested,
+        deps,
+        external_include_dirs,
+        system_include_dirs,
+        include_dirs,
+        local_headers,
+        local_inc_set):
+    """Appends missing cross-root dirs to the matching include category lists."""
+    if not headers:
+        return
+    wanted_dirs, tree_headers = _build_header_queries(headers, sibling_repo_layout)
+
+    if external:
+        ext_transitive = (
+            [d.external_includes for d in deps if d.external_includes] +
+            [d.system_includes for d in deps if d.system_includes] +
+            [d.includes for d in deps if d.includes]
+        )
+        missing = _find_missing_root_dirs(
+            wanted_dirs,
+            tree_headers,
+            _collect_inc_list(external_include_dirs, ext_transitive),
+        )
+        if missing:
+            external_include_dirs.extend(missing.keys())
+    else:
+        ext_transitive = [d.external_includes for d in deps if d.external_includes]
+        if external_include_dirs or ext_transitive:
+            missing = _find_missing_root_dirs(
+                wanted_dirs,
+                tree_headers,
+                _collect_inc_list(external_include_dirs, ext_transitive),
+            )
+            if missing:
+                external_include_dirs.extend(missing.keys())
+
+        if system_include_paths_requested:
+            sys_transitive = (
+                [d.system_includes for d in deps if d.system_includes] +
+                [d.includes for d in deps if d.includes]
+            )
+            sys_direct = system_include_dirs + include_dirs if include_dirs else system_include_dirs
+            if sys_direct or sys_transitive:
+                missing = _find_missing_root_dirs(
+                    wanted_dirs,
+                    tree_headers,
+                    _collect_inc_list(sys_direct, sys_transitive),
+                )
+                if missing:
+                    system_include_dirs.extend(missing.keys())
+        else:
+            sys_transitive = [d.system_includes for d in deps if d.system_includes]
+            if system_include_dirs or sys_transitive:
+                missing = _find_missing_root_dirs(
+                    wanted_dirs,
+                    tree_headers,
+                    _collect_inc_list(system_include_dirs, sys_transitive),
+                )
+                if missing:
+                    system_include_dirs.extend(missing.keys())
+
+            inc_transitive = [d.includes for d in deps if d.includes]
+            if include_dirs or inc_transitive:
+                missing = _find_missing_root_dirs(
+                    wanted_dirs,
+                    tree_headers,
+                    _collect_inc_list(include_dirs, inc_transitive),
+                )
+                if missing:
+                    include_dirs.extend(missing.keys())
+
+    if local_inc_set and local_headers:
+        if local_headers == headers:
+            local_wanted, local_trees = wanted_dirs, tree_headers
+        else:
+            local_wanted, local_trees = _build_header_queries(local_headers, sibling_repo_layout)
+        missing_local = _find_missing_root_dirs(local_wanted, local_trees, local_inc_set.keys())
+        if missing_local:
+            local_inc_set.update(missing_local)
+
+def _propagate_copts_include_dirs(declared_headers, deps, binfiles_dir, genfiles_dir, copts_inc_set, local_inc_set):
+    all_headers = depset(direct = declared_headers, transitive = [d.headers for d in deps]).to_list()
+    copts_has_root = "" in copts_inc_set or "." in copts_inc_set
+    seen_keys = {}
+    for hdr in all_headers:
+        if type(hdr) != "File" or hdr.is_source:
+            continue
+        root_path = hdr.root.path
+        if root_path == binfiles_dir or root_path == genfiles_dir:
+            continue
+        dedup_key = ("D", hdr.path) if hdr.is_directory else hdr.dirname
+        if dedup_key in seen_keys:
+            continue
+        seen_keys[dedup_key] = True
+        rel_path = _non_source_rel_path(hdr)
+        if copts_has_root:
+            local_inc_set[root_path] = True
+        if hdr.is_directory:
+            rel_slash = rel_path + "/"
+            for inc in copts_inc_set:
+                if inc and (inc == rel_path or inc.startswith(rel_slash)):
+                    local_inc_set[_join_root_path(root_path, inc)] = True
+        cur = rel_path
+        for _ in range(cur.count("/")):
+            cur = cur[:cur.rfind("/")]
+            if cur in copts_inc_set:
+                local_inc_set[_join_root_path(root_path, cur)] = True
+
+def _in_any_set(key, ext_set, sys_set, inc_set):
+    return key in ext_set or key in sys_set or key in inc_set
+
+def _has_multiple_roots(header_lists, compiled_gen_srcs):
+    first_root = None
+    for headers in header_lists:
+        for hdr in headers:
+            if not hdr.is_directory:
+                r = hdr.root.path
+                if first_root == None:
+                    first_root = r
+                elif r != first_root:
+                    return True
+    for f in compiled_gen_srcs:
+        r = f.root.path
+        if first_root == None:
+            first_root = r
+        elif r != first_root:
+            return True
+    return False
+
+def _multi_root_sibling_quote_dirs(
+        label,
+        sibling_repo_layout,
+        compiled_gen_srcs,
+        header_lists,
+        external,
+        system_include_paths_requested,
+        external_include_dirs,
+        system_include_dirs,
+        include_dirs,
+        deps):
+    """Returns `<root>/<dir>` quote dirs when multiple output roots emit files into the same directory."""
+    if not _has_multiple_roots(header_lists, compiled_gen_srcs):
+        return []
+    compiled_gen_src_dirs = {
+        (f.owner.workspace_name if f.owner else "", _non_source_rel_dir(f)): True
+        for f in compiled_gen_srcs
+    }
+    own_package_key = (
+        label.workspace_name,
+        package_source_root(label.workspace_name, label.package, sibling_repo_layout),
+    )
+    roots_by_dir = {}
+    for files in header_lists + (compiled_gen_srcs,):
+        for hdr in files:
+            if hdr.is_directory:
+                continue
+            key = (
+                hdr.owner.workspace_name if hdr.owner else "",
+                _non_source_rel_dir(hdr),
+            )
+            if key != own_package_key and key not in compiled_gen_src_dirs:
+                continue
+            roots_by_dir.setdefault(key, {})[hdr.root.path] = True
+
+    ext_set = None
+    sys_set = None
+    inc_set = None
+    quote_dirs = []
+    for (hdr_repo_name, rel_dir), roots in roots_by_dir.items():
+        if len(roots) > 1:
+            if ext_set == None:
+                ext_set, sys_set, inc_set = _collect_public_include_sets(
+                    external,
+                    system_include_paths_requested,
+                    external_include_dirs,
+                    system_include_dirs,
+                    include_dirs,
+                    deps,
+                )
+            exec_prefix = repository_exec_path(hdr_repo_name, True) if sibling_repo_layout and hdr_repo_name else ""
+            exec_rel_dir = get_relative_path(exec_prefix, rel_dir) if exec_prefix else (rel_dir or ".")
+            if (
+                not _in_any_set(exec_rel_dir, ext_set, sys_set, inc_set) and
+                (exec_prefix or rel_dir or not _in_any_set("", ext_set, sys_set, inc_set))
+            ):
+                for root in roots:
+                    hdr_dir = _join_root_path(root, rel_dir)
+                    if not _in_any_set(hdr_dir, ext_set, sys_set, inc_set):
+                        quote_dirs.append(hdr_dir)
+    return quote_dirs
+
+def _add_cross_root_include_dirs(
+        label,
+        binfiles_dir,
+        genfiles_dir,
+        repo_path,
+        bin_include_dir,
+        gen_include_dir,
+        sibling_repo_layout,
+        external,
+        system_include_paths_requested,
+        declared_headers,
+        pre_virtual_own_header_lists,
+        virtual_include_symlink_prefix,
+        compiled_gen_srcs,
+        user_compile_flags,
+        cxx_flags,
+        conly_flags,
+        deps,
+        implementation_deps,
+        quote_include_dirs,
+        external_include_dirs,
+        system_include_dirs,
+        include_dirs,
+        local_includes):
+    """Propagates include search paths across output roots when dependencies are trimmed."""
+    quote_inc_set = None
+    external_inc_set = None
+    own_non_source_headers = []
+    foreign_own_headers = []
+    has_foreign_own = False
+    for hdr in declared_headers:
+        if type(hdr) == "File" and not hdr.is_source:
+            r = hdr.root.path
+            is_foreign = r != binfiles_dir and r != genfiles_dir
+            if is_foreign:
+                has_foreign_own = True
+                hdr_root = _include_dir(r, repo_path, sibling_repo_layout)
+                if external:
+                    if external_inc_set == None:
+                        external_inc_set = {d: True for d in external_include_dirs}
+                    if hdr_root not in external_inc_set:
+                        external_inc_set[hdr_root] = True
+                        external_include_dirs.append(hdr_root)
+                else:
+                    if quote_inc_set == None:
+                        quote_inc_set = {d: True for d in quote_include_dirs}
+                    quote_inc_set[hdr_root] = True
+
+            # Skip only virtual-include symlinks generated by _compute_public_headers
+            # for this target; custom rules can legitimately stage foreign-root
+            # headers under _virtual_includes/.
+            if not (virtual_include_symlink_prefix and not is_foreign and hdr.path.startswith(virtual_include_symlink_prefix)):
+                own_non_source_headers.append(hdr)
+                if is_foreign:
+                    foreign_own_headers.append(hdr)
+
+    dep_non_source_headers, foreign_dep_headers = _collect_dep_non_source_headers(deps, binfiles_dir, genfiles_dir)
+    copts_inc_set = _gendir_include_dirs_from_flags(
+        user_compile_flags,
+        cxx_flags,
+        conly_flags,
+        binfiles_dir,
+        genfiles_dir,
+    ) if (user_compile_flags or cxx_flags or conly_flags) else None
+
+    own_pre_virtual = []
+    for hdr_list in pre_virtual_own_header_lists:
+        for hdr in hdr_list:
+            if type(hdr) == "File" and not hdr.is_source:
+                own_pre_virtual.append(hdr)
+
+    # Pure-source fast path: when neither this target nor its direct deps have
+    # any non-source headers, compiled generated srcs, or bin/genfiles-root
+    # include flags in compile flags, skip quote_includes checks and list/dict
+    # copies.
+    if (
+        not has_foreign_own and
+        not own_non_source_headers and
+        not dep_non_source_headers and
+        not own_pre_virtual and
+        not compiled_gen_srcs and
+        not copts_inc_set
+    ):
+        main_result = struct(
+            quote_include_dirs = quote_include_dirs,
+            external_include_dirs = external_include_dirs,
+            system_include_dirs = system_include_dirs,
+            include_dirs = include_dirs,
+            local_includes = local_includes,
+        )
+        if not implementation_deps:
+            return main_result, None
+        impl_dep_non_source_headers, foreign_impl_headers = _collect_dep_non_source_headers(
+            implementation_deps,
+            binfiles_dir,
+            genfiles_dir,
+        )
+        if not impl_dep_non_source_headers:
+            return main_result, main_result
+    else:
+        impl_dep_non_source_headers = None
+        foreign_impl_headers = None
+
+    has_foreign_main_dep = _has_foreign_dep_root(deps, repo_path, bin_include_dir, gen_include_dir)
+    main_non_source_headers = own_non_source_headers + dep_non_source_headers
+    foreign_main_headers = foreign_own_headers + foreign_dep_headers
+    main_headers_to_propagate = main_non_source_headers if has_foreign_main_dep else foreign_main_headers
+    local_inc_set = {inc: True for inc in local_includes} if local_includes else {}
+
+    if main_headers_to_propagate:
+        _propagate_public_categories(
+            main_headers_to_propagate,
+            sibling_repo_layout,
+            external,
+            system_include_paths_requested,
+            deps,
+            external_include_dirs,
+            system_include_dirs,
+            include_dirs,
+            main_headers_to_propagate,
+            local_inc_set,
+        )
+        if external:
+            external_inc_set = None
+
+    if copts_inc_set and not implementation_deps and (has_foreign_own or has_foreign_main_dep):
+        _propagate_copts_include_dirs(
+            declared_headers,
+            deps,
+            binfiles_dir,
+            genfiles_dir,
+            copts_inc_set,
+            local_inc_set,
+        )
+
+    for hdr_dir in _multi_root_sibling_quote_dirs(
+        label,
+        sibling_repo_layout,
+        compiled_gen_srcs,
+        (own_pre_virtual, dep_non_source_headers),
+        external,
+        system_include_paths_requested,
+        external_include_dirs,
+        system_include_dirs,
+        include_dirs,
+        deps,
+    ):
+        if external:
+            if external_inc_set == None:
+                external_inc_set = {d: True for d in external_include_dirs}
+            if hdr_dir not in external_inc_set:
+                external_inc_set[hdr_dir] = True
+                external_include_dirs.append(hdr_dir)
+        else:
+            if quote_inc_set == None:
+                quote_inc_set = {d: True for d in quote_include_dirs}
+            quote_inc_set[hdr_dir] = True
+
+    main_result = struct(
+        quote_include_dirs = quote_inc_set.keys() if quote_inc_set != None else quote_include_dirs,
+        external_include_dirs = external_include_dirs,
+        system_include_dirs = system_include_dirs,
+        include_dirs = include_dirs,
+        local_includes = local_inc_set.keys() if local_inc_set else local_includes,
+    )
+    if not implementation_deps:
+        return main_result, None
+
+    if impl_dep_non_source_headers == None:
+        impl_dep_non_source_headers, foreign_impl_headers = _collect_dep_non_source_headers(
+            implementation_deps,
+            binfiles_dir,
+            genfiles_dir,
+        )
+    has_foreign_impl_dep = _has_foreign_dep_root(
+        implementation_deps,
+        repo_path,
+        bin_include_dir,
+        gen_include_dir,
+    )
+    main_headers_for_impl = main_non_source_headers if has_foreign_impl_dep else foreign_main_headers
+    impl_headers_for_impl = (
+        impl_dep_non_source_headers if (has_foreign_main_dep or has_foreign_impl_dep) else foreign_impl_headers
+    )
+    impl_needs_copts = bool(copts_inc_set) and (has_foreign_own or has_foreign_main_dep or has_foreign_impl_dep)
+    if not main_headers_for_impl and not impl_headers_for_impl and not impl_needs_copts and not impl_dep_non_source_headers:
+        return main_result, main_result
+
+    impl_quote_inc_set = dict(quote_inc_set) if quote_inc_set != None else None
+    impl_external_include_dirs = list(external_include_dirs)
+    impl_external_inc_set = dict(external_inc_set) if external_inc_set != None else None
+    impl_system_include_dirs = list(system_include_dirs)
+    impl_include_dirs = list(include_dirs)
+    impl_local_inc_set = dict(local_inc_set)
+    all_deps = deps + implementation_deps
+
+    if main_headers_for_impl or impl_headers_for_impl:
+        _propagate_public_categories(
+            main_headers_for_impl + impl_headers_for_impl,
+            sibling_repo_layout,
+            external,
+            system_include_paths_requested,
+            all_deps,
+            impl_external_include_dirs,
+            impl_system_include_dirs,
+            impl_include_dirs,
+            impl_headers_for_impl,
+            impl_local_inc_set,
+        )
+        if external:
+            impl_external_inc_set = None
+
+    if impl_needs_copts:
+        _propagate_copts_include_dirs(
+            declared_headers,
+            all_deps,
+            binfiles_dir,
+            genfiles_dir,
+            copts_inc_set,
+            impl_local_inc_set,
+        )
+
+    if impl_dep_non_source_headers:
+        for hdr_dir in _multi_root_sibling_quote_dirs(
+            label,
+            sibling_repo_layout,
+            compiled_gen_srcs,
+            (own_pre_virtual, dep_non_source_headers, impl_dep_non_source_headers),
+            external,
+            system_include_paths_requested,
+            impl_external_include_dirs,
+            impl_system_include_dirs,
+            impl_include_dirs,
+            all_deps,
+        ):
+            if external:
+                if impl_external_inc_set == None:
+                    impl_external_inc_set = {d: True for d in impl_external_include_dirs}
+                if hdr_dir not in impl_external_inc_set:
+                    impl_external_inc_set[hdr_dir] = True
+                    impl_external_include_dirs.append(hdr_dir)
+            else:
+                if impl_quote_inc_set == None:
+                    impl_quote_inc_set = {d: True for d in main_result.quote_include_dirs}
+                impl_quote_inc_set[hdr_dir] = True
+
+    impl_result = struct(
+        quote_include_dirs = impl_quote_inc_set.keys() if impl_quote_inc_set != None else main_result.quote_include_dirs,
+        external_include_dirs = impl_external_include_dirs,
+        system_include_dirs = impl_system_include_dirs,
+        include_dirs = impl_include_dirs,
+        local_includes = impl_local_inc_set.keys() if impl_local_inc_set else local_includes,
+    )
+    return main_result, impl_result
+
 def _init_cc_compilation_context(
         # DO NOT use ctx, this is a temporary placeholder
         # to avoid adding a new field to CcCompilationHelper.
@@ -439,7 +1157,11 @@ def _init_cc_compilation_context(
         additional_exported_headers,
         deps,
         implementation_deps,
-        additional_cpp_module_maps):
+        additional_cpp_module_maps,
+        compiled_gen_srcs = (),
+        user_compile_flags = (),
+        cxx_flags = (),
+        conly_flags = ()):
     # Single usage of ctx.
     actions = ctx.actions
 
@@ -451,7 +1173,7 @@ def _init_cc_compilation_context(
     # before the genfilesFragment to preferably pick up source files. Otherwise
     # we might pick up stale generated files.
     sibling_repo_layout = config.is_sibling_repository_layout()
-    repo_name = label.workspace_name
+    repo_name = label.repo_name
     repo_path = repository_exec_path(repo_name, sibling_repo_layout)
     gen_include_dir = _include_dir(genfiles_dir, repo_path, sibling_repo_layout)
     bin_include_dir = _include_dir(binfiles_dir, repo_path, sibling_repo_layout)
@@ -536,6 +1258,35 @@ def _init_cc_compilation_context(
     declared_include_srcs.extend(textual_headers.headers)
     declared_include_srcs.extend(private_headers_artifacts)
     declared_include_srcs.extend(additional_inputs)
+
+    main_cross_root, impl_cross_root = _add_cross_root_include_dirs(
+        label = label,
+        binfiles_dir = binfiles_dir,
+        genfiles_dir = genfiles_dir,
+        repo_path = repo_path,
+        bin_include_dir = bin_include_dir,
+        gen_include_dir = gen_include_dir,
+        sibling_repo_layout = sibling_repo_layout,
+        external = external,
+        system_include_paths_requested = feature_configuration.is_requested(feature_names.SYSTEM_INCLUDE_PATHS),
+        declared_headers = declared_include_srcs + separate_module_headers if separate_module_headers else declared_include_srcs,
+        pre_virtual_own_header_lists = (public_headers_artifacts, private_headers_artifacts, public_textual_headers),
+        virtual_include_symlink_prefix = (
+            public_headers.virtual_include_symlink_prefix or
+            textual_headers.virtual_include_symlink_prefix
+        ),
+        compiled_gen_srcs = compiled_gen_srcs,
+        user_compile_flags = user_compile_flags,
+        cxx_flags = cxx_flags,
+        conly_flags = conly_flags,
+        deps = deps,
+        implementation_deps = implementation_deps,
+        quote_include_dirs = quote_include_dirs_for_context,
+        external_include_dirs = external_include_dirs,
+        system_include_dirs = system_include_dirs_for_context,
+        include_dirs = include_dirs_for_context,
+        local_includes = local_includes,
+    )
 
     generates_pic_header_module = _generates_header_module(feature_configuration, public_headers_artifacts, private_headers_artifacts, generate_pic_action)
     generates_no_pic_header_module = _generates_header_module(feature_configuration, public_headers_artifacts, private_headers_artifacts, generate_no_pic_action)
@@ -655,12 +1406,12 @@ def _init_cc_compilation_context(
     dependent_cc_compilation_contexts.extend(deps)
 
     main_context = create_compilation_context(
-        quote_includes = depset(quote_include_dirs_for_context),
+        quote_includes = depset(main_cross_root.quote_include_dirs),
         framework_includes = depset(framework_include_dirs),
-        external_includes = depset(external_include_dirs),
-        system_includes = depset(system_include_dirs_for_context),
-        includes = depset(include_dirs_for_context),
-        local_includes = depset(local_includes),
+        external_includes = depset(main_cross_root.external_include_dirs),
+        system_includes = depset(main_cross_root.system_include_dirs),
+        includes = depset(main_cross_root.include_dirs),
+        local_includes = depset(main_cross_root.local_includes),
         virtual_to_original_headers = depset(virtual_to_original_headers),
         dependent_cc_compilation_contexts = dependent_cc_compilation_contexts,
         non_code_inputs = additional_inputs,
@@ -682,12 +1433,12 @@ def _init_cc_compilation_context(
     implementation_deps_context = None
     if implementation_deps:
         implementation_deps_context = create_compilation_context(
-            quote_includes = depset(quote_include_dirs_for_context),
+            quote_includes = depset(impl_cross_root.quote_include_dirs),
             framework_includes = depset(framework_include_dirs),
-            external_includes = depset(external_include_dirs),
-            system_includes = depset(system_include_dirs_for_context),
-            includes = depset(include_dirs_for_context),
-            local_includes = depset(local_includes),
+            external_includes = depset(impl_cross_root.external_include_dirs),
+            system_includes = depset(impl_cross_root.system_include_dirs),
+            includes = depset(impl_cross_root.include_dirs),
+            local_includes = depset(impl_cross_root.local_includes),
             virtual_to_original_headers = depset(virtual_to_original_headers),
             dependent_cc_compilation_contexts = dependent_cc_compilation_contexts + implementation_deps,
             non_code_inputs = additional_inputs,
@@ -730,3 +1481,13 @@ def serialized_diagnostics_file_enabled(feature_configuration):
 cc_compilation_helper = struct(
     init_cc_compilation_context = _init_cc_compilation_context,
 )
+
+# buildifier: disable=function-docstring
+def use_dotd_file(feature_configuration, source_file):
+    extension = "." + source_file.extension if source_file.extension else ""
+    header_discover_required = extension not in (extensions.ASSEMBLER + extensions.CPP_MODULE)
+    use_header_modules = (
+        feature_configuration.is_enabled(feature_names.USE_HEADER_MODULES) and
+        extension in (extensions.CC_SOURCE + extensions.CC_HEADER + extensions.CPP_MODULE_MAP)
+    )
+    return header_discover_required and not use_header_modules

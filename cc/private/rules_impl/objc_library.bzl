@@ -150,7 +150,7 @@ def _objc_library_impl(ctx):
         OutputGroupInfo(**output_groups),
     ]
 
-OBJC_LIBRARY_RULE_KWARGS = dict(
+objc_library = rule(
     implementation = _objc_library_impl,
     initializer = common_attrs.alwayslink_initializer,
     doc = """
@@ -179,9 +179,4 @@ in binary targets that depend on this library."""),
     },
     toolchains = use_cc_toolchain() + cc_semantics.get_runtimes_toolchain(),
     provides = [CcInfo],
-)
-
-objc_library = rule(
-    cfg = semantics.apple_crosstool_transition,
-    **OBJC_LIBRARY_RULE_KWARGS
 )

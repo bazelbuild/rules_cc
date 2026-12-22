@@ -23,6 +23,7 @@ load("//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/common:semantics.bzl", "semantics")
 load("//cc/private:graph_node_info.bzl", "GraphNodeInfo")
+load("//cc/private/link:library_to_link.bzl", "with_link_as_archive")
 load(":function_providing_rule.bzl", "wrap_starlark_function")
 
 # TODO(#5200): Add export_define to library_to_link and cc_library
@@ -274,6 +275,10 @@ def _wrap_static_library_with_alwayslink(ctx, feature_configuration, cc_toolchai
             pic_lto_compilation_context = old_library_to_link._pic_lto_compilation_context,
             alwayslink = True,
         )
+
+        # Keep linking `link_as_archive` libraries via their archive (with --whole-archive).
+        if getattr(old_library_to_link, "_link_as_archive", False):
+            new_library_to_link = with_link_as_archive(new_library_to_link, True)
         new_libraries_to_link.append(new_library_to_link)
 
     return cc_common.create_linker_input(
@@ -284,7 +289,7 @@ def _wrap_static_library_with_alwayslink(ctx, feature_configuration, cc_toolchai
     )
 
 def _check_if_target_under_path(value, pattern):
-    if pattern.workspace_name != value.workspace_name:
+    if pattern.repo_name != value.repo_name:
         return False
     if pattern.name == "__pkg__":
         return pattern.package == value.package
@@ -435,9 +440,11 @@ def _filter_inputs(
             linker_inputs_count += 1
         elif owner in targets_to_be_linked_statically_map:
             if semantics.is_bazel and not linker_input.libraries:
-                # TODO(bazel-team): semantics.should_create_empty_archive() should be
-                # cleaned up and return False in every case. cc_libraries shouldn't
-                # produce empty archives. For now issue #19920 is only fixed in Bazel.
+                # Forward flags and files without treating the input as a linked
+                # static library for export and link-once checks (bazelbuild/bazel#19920).
+                if linker_input.user_link_flags or linker_input.additional_inputs:
+                    _add_linker_input_to_dict(linker_input.owner, linker_input)
+                    linker_inputs_count += 1
                 continue
             if owner in link_once_static_libs_map:
                 # We are building a dictionary that will allow us to give
@@ -498,7 +505,12 @@ def _filter_inputs(
             message += dynamic_only_root + "\n"
         fail(message)
 
-    linker_inputs_count += _add_unused_dynamic_deps(ctx, unused_dynamic_linker_inputs, _add_linker_input_to_dict, topologically_sorted_labels, link_indirect_deps = False)
+    # As in cc_binary: unlike Unix, on Windows every dynamic dependency must be
+    # linked, even indirect ones that are dependencies of direct dynamic
+    # dependencies of this library, because a DLL has to resolve all of its
+    # symbols at link time.
+    link_indirect_deps = feature_configuration.is_enabled(feature_names.TARGETS_WINDOWS)
+    linker_inputs_count += _add_unused_dynamic_deps(ctx, unused_dynamic_linker_inputs, _add_linker_input_to_dict, topologically_sorted_labels, link_indirect_deps)
 
     linker_inputs = _sort_linker_inputs(
         topologically_sorted_labels,
@@ -527,7 +539,7 @@ def _throw_linked_but_not_exported_errors(error_libs_dict):
     fail("".join(error_builder))
 
 def _same_package_or_above(label_a, label_b):
-    if label_a.workspace_name != label_b.workspace_name:
+    if label_a.repo_name != label_b.repo_name:
         return False
     package_a_tokenized = label_a.package.split("/")
     package_b_tokenized = label_b.package.split("/")
@@ -744,6 +756,18 @@ def _cc_shared_library_impl(ctx):
     )
     for dep in ctx.attr.dynamic_deps:
         runfiles = runfiles.merge(dep[DefaultInfo].data_runfiles)
+
+    # The C++ runtimes toolchain may deliver the runtime as shared libraries
+    # (linked above through runtimes_linking_contexts). A consumer that is
+    # not itself a cc_binary -- e.g. an interpreter loading this library as
+    # an extension module -- only has this target's runfiles to find them.
+    for runtimes_linking_context in runtimes_linking_contexts:
+        runfiles = runfiles.merge(ctx.runfiles(
+            files = cc_helper.get_dynamic_libraries_for_runtime(
+                runtimes_linking_context,
+                linking_statically = True,
+            ),
+        ))
 
     if feature_configuration.is_enabled(feature_names.COPY_DYNAMIC_LIBRARIES_TO_BINARY):
         libraries_to_copy = []

@@ -15,7 +15,7 @@
 All build variables we create for various `CppCompileAction`s
 """
 
-load("//cc/common:cc_helper_internal.bzl", "extensions", "get_fdo_build_stamp", "get_linkstamp_stamps", _PRIVATE_STARLARKIFICATION_ALLOWLIST = "PRIVATE_STARLARKIFICATION_ALLOWLIST")
+load("//cc/common:cc_helper_internal.bzl", "extensions", "get_fdo_build_stamp", "get_linkstamp_stamps", "validate_variables_extension", _PRIVATE_STARLARKIFICATION_ALLOWLIST = "PRIVATE_STARLARKIFICATION_ALLOWLIST")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/private:cc_info.bzl", "get_module_map_name")
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
@@ -267,19 +267,7 @@ def _setup_common_compile_build_variables_internal(
     )
     result[_VARS.PREPROCESSOR_DEFINES] = _cc_internal.intern_string_sequence_variable_value(all_defines)
     result = result | additional_build_variables
-
-    for key, value in variables_extension.items():
-        if type(value) == type([]):
-            result[key] = _cc_internal.intern_string_sequence_variable_value(value)
-        elif type(value) == type(""):
-            result[key] = value
-        elif type(value) == type(depset()):
-            for e in value.to_list():
-                if type(e) != type(""):
-                    fail("for string_sequence_variables_extension, got element of type " + type(e) + ", want string")
-            result[key] = value
-        else:
-            fail("for variable extension key:" + key + ", got element of type " + type(value) + ", want string")
+    result = result | validate_variables_extension(variables_extension)
 
     if external_include_dirs:
         result[_VARS.EXTERNAL_INCLUDE_PATHS] = external_include_dirs
@@ -645,5 +633,37 @@ def _compute_all_linkstamp_defines(
         additional_linkstamp_defines = additional_linkstamp_defines,
     )
     return _stamps_to_defines(stamps)
+
+def get_template_added_build_variables(
+        source_file,
+        output_file,
+        dotd_file = None,
+        diagnostics_file = None,
+        lto_indexing_file = None):
+    """Returns variables for a compile action template.
+
+    These variables are a function of the specific source file being compiled.
+
+    Args:
+        source_file: (File) The source file to be compiled.
+        output_file: (File) The output object file.
+        dotd_file: (File) The dependency file, enables .d file generation.
+        diagnostics_file: (File) The serialized diagnostics file, enables .dia file generation.
+        lto_indexing_file: (File) The minimized LTO indexing bitcode file.
+
+    Returns:
+        (CcToolchainVariables) containing the variables for the template.
+    """
+    added_build_variables = {
+        _VARS.SOURCE_FILE: source_file,
+        _VARS.OUTPUT_FILE: output_file,
+    }
+    if dotd_file:
+        added_build_variables[_VARS.DEPENDENCY_FILE] = dotd_file
+    if diagnostics_file:
+        added_build_variables[_VARS.SERIALIZED_DIAGNOSTICS_FILE] = diagnostics_file
+    if lto_indexing_file:
+        added_build_variables[_VARS.LTO_INDEXING_BITCODE_FILE] = lto_indexing_file
+    return _cc_internal.cc_toolchain_variables(vars = added_build_variables)
 
 COMPILE_BUILD_VARIABLES = _VARS

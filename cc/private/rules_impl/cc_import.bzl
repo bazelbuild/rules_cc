@@ -154,7 +154,7 @@ def _cc_import_impl(ctx):
 
         linker_input = cc_common.create_linker_input(
             libraries = depset([library_to_link]),
-            user_link_flags = depset(link_flags),
+            user_link_flags = link_flags,
             owner = ctx.label,
         )
 
@@ -463,9 +463,7 @@ it's understood as a repository-relative path.
 
 <p>The prefix in the <code>include_prefix</code> attribute is added after this prefix is
 stripped.
-
-<p>This attribute is only legal under <code>third_party</code>.
-"""),
+""" + semantics.strip_include_prefix_extra_docs),
         "deps": attr.label_list(doc = """
 The list of other libraries that the target depends upon.
 See general comments about <code>deps</code>
@@ -495,4 +493,7 @@ this target.
     provides = [CcInfo],
     toolchains = use_cc_toolchain() + semantics.get_runtimes_toolchain(),
     fragments = ["cpp"],
+    exec_groups = {
+        "cpp_compile": exec_group(toolchains = use_cc_toolchain()),
+    },
 )

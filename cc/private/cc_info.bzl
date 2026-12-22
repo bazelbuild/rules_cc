@@ -51,6 +51,9 @@ CcCompilationContextInfo = provider(
         # CcCompilationContext fields:
         "headers": "Returns the set of headers needed to compile this target.",  # == declaredIncludeSrcs
         "validation_artifacts": "Returns the set of validation artifacts.",  # == headerTokens
+        # Internal direct-only virtual include paths (own + exported_deps), used to order direct
+        # dependencies' _virtual_includes ahead of transitive ones without disturbing regular includes.
+        "_direct_virtual_includes": "Internal.",
         "_direct_module_maps": "Internal.",
         "_exporting_module_maps": "Internal",
         "_exporting_module_map_files": "Internal",  # == [d.file for d in _exporting_module_maps]
@@ -124,6 +127,7 @@ EMPTY_COMPILATION_CONTEXT = CcCompilationContextInfo(
     system_includes = depset(),
     framework_includes = depset(),
     external_includes = depset(),
+    _direct_virtual_includes = (),
     validation_artifacts = depset(),
     _virtual_to_original_headers = depset(),
     _module_map = None,
@@ -342,6 +346,50 @@ CcInfo, _ = provider(
     init = _create_cc_info,
 )
 
+def _is_virtual_include_dir(path):
+    return "/_virtual_includes/" in path or path.startswith("_virtual_includes/")
+
+def _extract_virtual_includes(*paths_depsets):
+    result = []
+    seen = {}
+    for d in paths_depsets:
+        if not d:
+            continue
+        for p in d.to_list():
+            if _is_virtual_include_dir(p) and p not in seen:
+                result.append(p)
+                seen[p] = True
+    return tuple(result)
+
+def _prioritize_direct_virtual_includes(base_depset, direct_virtual_includes):
+    """Hoists direct deps' _virtual_includes ahead of indirect ones without moving earlier entries backward."""
+    if not direct_virtual_includes:
+        return base_depset
+
+    items = base_depset.to_list()
+    direct_set = {d: True for d in direct_virtual_includes}
+    first_indirect_idx = -1
+    for i, d in enumerate(items):
+        if _is_virtual_include_dir(d) and d not in direct_set:
+            first_indirect_idx = i
+            break
+
+    if first_indirect_idx == -1:
+        return base_depset
+
+    hoisted = []
+    tail = []
+    for d in items[first_indirect_idx:]:
+        if d in direct_set:
+            hoisted.append(d)
+        else:
+            tail.append(d)
+
+    if not hoisted:
+        return base_depset
+
+    return depset(items[:first_indirect_idx] + hoisted + tail)
+
 def _normalize_paths(paths_depset):
     if not paths_depset:
         return depset()
@@ -453,6 +501,7 @@ def create_compilation_context(
         system_includes = system_includes,
         framework_includes = framework_includes,
         external_includes = external_includes,
+        _direct_virtual_includes = _extract_virtual_includes(includes, system_includes, external_includes),
         validation_artifacts = depset(),
         _virtual_to_original_headers = virtual_to_original_headers if virtual_to_original_headers else depset(),
         _module_map = module_map,
@@ -532,22 +581,52 @@ def _merge_compilation_contexts(*, compilation_context = EMPTY_COMPILATION_CONTE
         if dep_header_info.separate_pic_module:
             transitive_pic_modules_artifacts.append(dep_header_info.separate_pic_module)
 
+    if exported_deps:
+        direct_virtual_list = []
+        seen_virtuals = {}
+        for p in compilation_context._direct_virtual_includes:
+            if p not in seen_virtuals:
+                direct_virtual_list.append(p)
+                seen_virtuals[p] = True
+        for dep in exported_deps:
+            for p in dep._direct_virtual_includes:
+                if p not in seen_virtuals:
+                    direct_virtual_list.append(p)
+                    seen_virtuals[p] = True
+        direct_virtual_includes = tuple(direct_virtual_list)
+    else:
+        direct_virtual_includes = compilation_context._direct_virtual_includes
+
+    all_direct_virtuals = list(compilation_context._direct_virtual_includes)
+    for dep in all_deps:
+        if dep._direct_virtual_includes:
+            all_direct_virtuals.extend(dep._direct_virtual_includes)
+
+    merged_includes = _flat_depset(
+        transitive = [compilation_context.includes] + [dep.includes for dep in all_deps],
+    )
+    merged_system_includes = _flat_depset(
+        transitive = [compilation_context.system_includes] + [dep.system_includes for dep in all_deps],
+    )
+    merged_external_includes = _flat_depset(
+        transitive = [compilation_context.external_includes] + [dep.external_includes for dep in all_deps],
+    )
+    if all_direct_virtuals:
+        merged_includes = _prioritize_direct_virtual_includes(merged_includes, all_direct_virtuals)
+        merged_system_includes = _prioritize_direct_virtual_includes(merged_system_includes, all_direct_virtuals)
+        merged_external_includes = _prioritize_direct_virtual_includes(merged_external_includes, all_direct_virtuals)
+
     return CcCompilationContextInfo(
-        includes = _flat_depset(
-            transitive = [compilation_context.includes] + [dep.includes for dep in all_deps],
-        ),
+        includes = merged_includes,
         quote_includes = _flat_depset(
             transitive = [compilation_context.quote_includes] + [dep.quote_includes for dep in all_deps],
         ),
-        system_includes = _flat_depset(
-            transitive = [compilation_context.system_includes] + [dep.system_includes for dep in all_deps],
-        ),
+        system_includes = merged_system_includes,
         framework_includes = _flat_depset(
             transitive = [compilation_context.framework_includes] + [dep.framework_includes for dep in all_deps],
         ),
-        external_includes = _flat_depset(
-            transitive = [compilation_context.external_includes] + [dep.external_includes for dep in all_deps],
-        ),
+        external_includes = merged_external_includes,
+        _direct_virtual_includes = direct_virtual_includes,
         defines = _flat_depset(
             transitive = [dep.defines for dep in all_deps] + [compilation_context.defines],
         ),
@@ -639,6 +718,7 @@ def create_compilation_context_with_extra_header_tokens(
         system_includes = cc_compilation_context.system_includes,
         framework_includes = cc_compilation_context.framework_includes,
         external_includes = cc_compilation_context.external_includes,
+        _direct_virtual_includes = cc_compilation_context._direct_virtual_includes,
         validation_artifacts = depset(extra_header_tokens, transitive = [cc_compilation_context.validation_artifacts]),
         _virtual_to_original_headers = cc_compilation_context._virtual_to_original_headers,
         _module_map = cc_compilation_context._module_map,
@@ -689,6 +769,7 @@ def create_cc_compilation_context_with_cpp20_modules(
         system_includes = cc_compilation_context.system_includes,
         framework_includes = cc_compilation_context.framework_includes,
         external_includes = cc_compilation_context.external_includes,
+        _direct_virtual_includes = cc_compilation_context._direct_virtual_includes,
         validation_artifacts = cc_compilation_context.validation_artifacts,
         _virtual_to_original_headers = cc_compilation_context._virtual_to_original_headers,
         _module_map = cc_compilation_context._module_map,

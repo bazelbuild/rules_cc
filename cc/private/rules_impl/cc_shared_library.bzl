@@ -19,6 +19,7 @@ load("//cc:use_cc_toolchain.bzl", "use_cc_toolchain")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/common:cc_shared_library_hint_info.bzl", "CcSharedLibraryHintInfo")
 load("//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
+load("//cc/common:cc_shared_library_propagate_info.bzl", "CcSharedLibraryPropagateInfo")
 load("//cc/common:semantics.bzl", "semantics")
 load("//cc/private:graph_node_info.bzl", "GraphNodeInfo")
 load(":function_providing_rule.bzl", "proxy")
@@ -74,7 +75,13 @@ def _graph_structure_aspect_impl(target, ctx):
 graph_structure_aspect = aspect(
     attr_aspects = ["*"],
     toolchains_aspects = ["*"],
-    required_providers = [[CcInfo], [CcSharedLibraryHintInfo], [ProtoInfo], [platform_common.ToolchainInfo]],
+    required_providers = [
+        [CcInfo],
+        [CcSharedLibraryHintInfo],
+        [CcSharedLibraryPropagateInfo],
+        [ProtoInfo],
+        [platform_common.ToolchainInfo],
+    ],
     required_aspect_providers = [[CcInfo], [CcSharedLibraryHintInfo]],
     implementation = _graph_structure_aspect_impl,
 )
@@ -99,7 +106,7 @@ cc_shared_library(
         ":foo.lds",
     ],
     user_link_flags = [
-        "-Wl,--version-script=$(location :foo.lds)",
+        "-Wl,--version-script=$(execpath :foo.lds)",
     ],
 )
 cc_library(
@@ -295,8 +302,8 @@ following:
     user_link_flags = select({
       "//src/conditions:linux": [
         "-Wl,-rpath,kittens",
-        "-Wl,--version-script=$(location :foo.lds)",
-        "-Wl,--script=$(location :additional_script.txt)",
+        "-Wl,--version-script=$(execpath :foo.lds)",
+        "-Wl,--script=$(execpath :additional_script.txt)",
       ],
       "//conditions:default": []}),
       ...
@@ -310,6 +317,9 @@ following:
     },  # buildifier: disable=unsorted-dict-items
     toolchains = use_cc_toolchain() + semantics.get_runtimes_toolchain(),
     fragments = ["cpp"] + semantics.additional_fragments(),
+    exec_groups = {
+        "cpp_compile": exec_group(toolchains = use_cc_toolchain()),
+    },
 )
 
 def _is_non_empty_list_or_select(value, attr):

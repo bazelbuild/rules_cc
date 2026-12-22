@@ -97,6 +97,7 @@ bzl_library(
         "//cc/common:feature_names",
         "//cc/common:semantics",
         "//cc/private:cc_internal",
+        "@bazel_features//:features",
         "@bazel_skylib//lib:paths",
     ],
 )

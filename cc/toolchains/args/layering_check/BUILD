@@ -15,6 +15,7 @@
 # module_map = ":builtin_module_map",
 #
 
+load("//cc/toolchains:actions.bzl", "cc_action_type_set")
 load("//cc/toolchains:args.bzl", "cc_args")
 load("//cc/toolchains:feature.bzl", "cc_feature")
 
@@ -45,12 +46,21 @@ cc_feature(
     implies = [":use_module_maps"],
 )
 
+# Source compiles, except C++20 module compiles: there `-fmodule-name` would
+# rename the module, so the dependency scan checks their includes instead.
+# `source_compile_actions` already leaves out `lto_backend`, whose input is LLVM
+# IR, so these flags would only make backend actions that Bazel shares between
+# targets conflict, and `cpp_module_codegen`, which doesn't preprocess.
+cc_action_type_set(
+    name = "layering_check_actions",
+    actions = ["//cc/toolchains/actions:source_compile_actions"],
+    excludes = ["//cc/toolchains/actions:cpp20_module_compile"],
+    visibility = ["//visibility:private"],
+)
+
 cc_args(
     name = "layering_check_args",
-    actions = [
-        "//cc/toolchains/actions:compile_actions",
-        "//cc/toolchains/actions:cpp_module_deps_scanning",
-    ],
+    actions = [":layering_check_actions"],
     args = [
         "-fmodules-strict-decluse",
         "-Wprivate-header",
@@ -59,10 +69,7 @@ cc_args(
 
 cc_args(
     name = "module_name_args",
-    actions = [
-        "//cc/toolchains/actions:compile_actions",
-        "//cc/toolchains/actions:cpp_module_deps_scanning",
-    ],
+    actions = [":layering_check_actions"],
     args = select({
         "//cc/settings:apple_constraint": ["-Xclang"],
         "//conditions:default": [],
@@ -75,10 +82,7 @@ cc_args(
 
 cc_args(
     name = "module_map_file_args",
-    actions = [
-        "//cc/toolchains/actions:compile_actions",
-        "//cc/toolchains/actions:cpp_module_deps_scanning",
-    ],
+    actions = [":layering_check_actions"],
     args = select({
         "//cc/settings:apple_constraint": ["-Xclang"],
         "//conditions:default": [],
@@ -91,10 +95,7 @@ cc_args(
 
 cc_args(
     name = "dependent_module_map_files_args",
-    actions = [
-        "//cc/toolchains/actions:compile_actions",
-        "//cc/toolchains/actions:cpp_module_deps_scanning",
-    ],
+    actions = [":layering_check_actions"],
     args = select({
         "//cc/settings:apple_constraint": ["-Xclang"],
         "//conditions:default": [],

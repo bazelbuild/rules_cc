@@ -531,53 +531,6 @@ def get_legacy_features(ctx, platform, existing_feature_names, linker_tool_path)
             name = "runtime_library_search_directories",
             flag_sets = [
                 flag_set(
-                    with_features = [with_feature_set(
-                        features = ["static_link_cpp_runtimes"],
-                    )],
-                    actions = [
-                        ACTION_NAMES.cpp_link_dynamic_library,
-                        ACTION_NAMES.cpp_link_executable,
-                        ACTION_NAMES.cpp_link_nodeps_dynamic_library,
-                        ACTION_NAMES.lto_index_for_dynamic_library,
-                        ACTION_NAMES.lto_index_for_executable,
-                        ACTION_NAMES.lto_index_for_nodeps_dynamic_library,
-                    ],
-                    flag_groups = [
-                        flag_group(
-                            expand_if_available = "runtime_library_search_directories",
-                            iterate_over = "runtime_library_search_directories",
-                            flag_groups = [
-                                flag_group(
-                                    expand_if_true = "is_cc_test",
-                                    flags = [
-                                        # TODO(b/27153401): This should probably be @loader_path on osx.
-                                        "-Xlinker",
-                                        "-rpath",
-                                        "-Xlinker",
-                                        "$EXEC_ORIGIN/%{runtime_library_search_directories}",
-                                    ],
-                                ),
-                                flag_group(
-                                    expand_if_false = "is_cc_test",
-                                    flags = [
-                                        "-Xlinker",
-                                        "-rpath",
-                                        "-Xlinker",
-                                        _platform_specific_value(
-                                            platform,
-                                            linux = "$ORIGIN/%{runtime_library_search_directories}",
-                                            mac = "@loader_path/%{runtime_library_search_directories}",
-                                        ),
-                                    ],
-                                ),
-                            ],
-                        ),
-                    ],
-                ),
-                flag_set(
-                    with_features = [with_feature_set(
-                        not_features = ["static_link_cpp_runtimes"],
-                    )],
                     actions = [
                         ACTION_NAMES.cpp_link_dynamic_library,
                         ACTION_NAMES.cpp_link_executable,

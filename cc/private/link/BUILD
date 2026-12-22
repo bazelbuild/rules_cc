@@ -31,6 +31,7 @@ bzl_library(
         ":create_linkstamp",
         ":dynamic_library_symlink",
         ":finalize_link_action",
+        ":library_to_link",
         ":link",
         ":link_build_variables",
         ":lto_backends",
@@ -117,10 +118,10 @@ bzl_library(
     srcs = ["create_library_to_link.bzl"],
     deps = [
         ":dynamic_library_symlink",
+        ":library_to_link",
         ":lto_backends",
         "//cc/common:cc_helper_internal",
         "//cc/common:feature_names",
-        "//cc/private:cc_internal",
         "//cc/private/compile:lto_compilation_context",
         "@bazel_skylib//lib:paths",
     ],
@@ -175,6 +176,12 @@ bzl_library(
         "//cc/private/rules_impl:native_cc_common",
         "@bazel_features//:features",
     ],
+)
+
+bzl_library(
+    name = "library_to_link",
+    srcs = ["library_to_link.bzl"],
+    deps = ["//cc/private:cc_internal"],
 )
 
 bzl_library(

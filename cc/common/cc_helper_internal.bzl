@@ -19,6 +19,7 @@ Only use those within C++ implementation. The others need to go through cc_commo
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//cc/common:feature_names.bzl", "feature_names")
+load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
 load("//cc/private:paths.bzl", "is_path_absolute")
 load("//cc/private:toolchain_types.bzl", _CC_RUNTIMES_TOOLCHAIN_TYPE = "CC_RUNTIMES_TOOLCHAIN_TYPE")
 load("//cc/private:visibility.bzl", _CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES = "CREATE_COMPILE_ACTION_API_ALLOWLISTED_PACKAGES", _PRIVATE_STARLARKIFICATION_ALLOWLIST = "PRIVATE_STARLARKIFICATION_ALLOWLIST", _check_private_api = "check_private_api", _wrap_with_check_private_api = "wrap_with_check_private_api")
@@ -80,6 +81,35 @@ def get_cc_runtimes_copts(ctx):
     """
     cc_runtimes_toolchain = ctx.toolchains[CC_RUNTIMES_TOOLCHAIN_TYPE]
     return cc_runtimes_toolchain.cc_runtimes_info.copts if cc_runtimes_toolchain else []
+
+def validate_variables_extension(variables_extension):
+    """Validates a user-provided variables_extension and normalizes its values.
+
+    Build variable values are stored as opaque objects and are only converted when the toolchain
+    expands them, so unsupported types have to be rejected here, next to the API call that supplied
+    them.
+
+    Args:
+      variables_extension: (dict[str, str|list[str]|depset[str]]) Additional variables as passed to
+        a public cc_common API.
+
+    Returns:
+      A dict of build variables with string sequences interned.
+    """
+    result = {}
+    for key, value in variables_extension.items():
+        if type(value) == type([]):
+            result[key] = _cc_internal.intern_string_sequence_variable_value(value)
+        elif type(value) == type(""):
+            result[key] = value
+        elif type(value) == type(depset()):
+            for e in value.to_list():
+                if type(e) != type(""):
+                    fail("for string_sequence_variables_extension, got element of type " + type(e) + ", want string")
+            result[key] = value
+        else:
+            fail("for variable extension key:" + key + ", got element of type " + type(value) + ", want string")
+    return result
 
 def get_fdo_build_stamp(cpp_configuration, fdo_context, feature_configuration):
     """Returns the FDO build stamp.
@@ -192,6 +222,7 @@ _OBJECT_FILE = [".o", ".obj"]
 _PIC_OBJECT_FILE = [".pic.o"]
 _CPP_MODULE = [".pcm", ".gcm", ".ifc"]
 _CPP_MODULE_MAP = [".cppmap"]
+_CPP_MODULE_INTERFACE = [".cppm", ".ixx", ".ccm", ".cxxm", ".c++m", ".mpp", ".mxx"]
 _LTO_INDEXING_OBJECT_FILE = [".indexing.o"]
 
 _CC_AND_OBJC = []
@@ -202,6 +233,14 @@ _CC_AND_OBJC.extend(_OBJCPP_SOURCE)
 _CC_AND_OBJC.extend(_CC_HEADER)
 _CC_AND_OBJC.extend(_ASSEMBLER)
 _CC_AND_OBJC.extend(_ASSEMBLER_WITH_C_PREPROCESSOR)
+
+_CC_AND_OBJC_SOURCE = []
+_CC_AND_OBJC_SOURCE.extend(_CC_SOURCE)
+_CC_AND_OBJC_SOURCE.extend(_C_SOURCE)
+_CC_AND_OBJC_SOURCE.extend(_OBJC_SOURCE)
+_CC_AND_OBJC_SOURCE.extend(_OBJCPP_SOURCE)
+_CC_AND_OBJC_SOURCE.extend(_ASSEMBLER)
+_CC_AND_OBJC_SOURCE.extend(_ASSEMBLER_WITH_C_PREPROCESSOR)
 
 _DISALLOWED_HDRS_FILES = []
 _DISALLOWED_HDRS_FILES.extend(_ARCHIVE)
@@ -233,8 +272,10 @@ extensions = struct(
     OBJECT_FILE = _OBJECT_FILE,
     PIC_OBJECT_FILE = _PIC_OBJECT_FILE,
     CC_AND_OBJC = _CC_AND_OBJC,
+    CC_AND_OBJC_SOURCE = _CC_AND_OBJC_SOURCE,
     DISALLOWED_HDRS_FILES = _DISALLOWED_HDRS_FILES,  # Also includes VERSIONED_SHARED_LIBRARY files.
     CPP_MODULE = _CPP_MODULE,
+    CPP_MODULE_INTERFACE = _CPP_MODULE_INTERFACE,
     CPP_MODULE_MAP = _CPP_MODULE_MAP,
     LTO_INDEXING_OBJECT_FILE = _LTO_INDEXING_OBJECT_FILE,
 )

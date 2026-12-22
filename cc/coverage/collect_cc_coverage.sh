@@ -16,8 +16,9 @@
 # This script collects code coverage data for C++ sources, after the tests
 # were executed.
 #
-# Bazel C++ code coverage collection support is poor and limited. There is
-# an ongoing effort to improve this (tracking issue #1118).
+# Bazel C++ code coverage collection support is poor and limited. There is an
+# ongoing effort to improve this (tracking issue
+# https://github.com/bazelbuild/bazel/issues/5885).
 #
 # Bazel uses the lcov tool for gathering coverage data. There is also
 # an experimental support for clang llvm coverage, which uses the .profraw
@@ -37,7 +38,7 @@
 # gcda or profraw) and uses either lcov or gcov to get the coverage data.
 # The coverage data is placed in $COVERAGE_OUTPUT_FILE.
 
-set -u
+set -euo pipefail
 
 if [[ -n "${VERBOSE_COVERAGE:-}" ]]; then
   set -x
@@ -66,6 +67,7 @@ function init_gcov() {
   # convert the path to an absolute one.
   COVERAGE_GCOV_PATH_ABS="$(cd "${COVERAGE_GCOV_PATH%/*}" && pwd)/${COVERAGE_GCOV_PATH##*/}"
   ln -s "${COVERAGE_GCOV_PATH_ABS}" "${GCOV}"
+  trap 'rm -f "${GCOV}"' EXIT
 }
 
 # Computes code coverage data using the clang generated metadata found under
@@ -108,9 +110,6 @@ function gcov_coverage() {
   init_gcov
 
   local output_file="${1}"; shift
-
-  # We'll save the standard output of each the gcov command in this log.
-  local gcov_log="$output_file.gcov.log"
 
   # Copy .gcno files next to their corresponding .gcda files in $COVERAGE_DIR
   # because gcov expects them to be in the same directory.
@@ -167,10 +166,10 @@ function gcov_coverage() {
           # Check the type of output: gcov 9 or later outputs compressed JSON
           # files, but earlier versions of gcov, and all versions of llvm-cov,
           # do not. These output textual information.
-          if stat --printf='' *.gcov.json.gz > /dev/null 2>&1; then
+          if stat -- *.gcov.json.gz > /dev/null 2>&1; then
               # Concatenating JSON documents does not yield a valid document, so they are moved individually
               mv -- *.gcov.json.gz "$(dirname "$output_file")/$(dirname ${gcno_path})"
-          else
+          elif stat -- *.gcov > /dev/null 2>&1; then
               # Append all .gcov files in the current directory to the output file.
               cat -- *.gcov >> "$output_file"
               # Delete the .gcov files.
@@ -179,8 +178,6 @@ function gcov_coverage() {
       fi
     fi
   done < "${COVERAGE_MANIFEST}"
-
-  rm -f "${GCOV}"
 }
 
 function main() {

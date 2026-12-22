@@ -157,7 +157,15 @@ def _compile(
         module_map,
         purpose,
         generate_module_map):
+    ctx = common_variables.ctx
+    toolchain = common_variables.toolchain
     objc_compilation_context = common_variables.objc_compilation_context
+
+    local_includes = []
+    if getattr(ctx.attr, "local_includes", []):
+        make_variables = cc_helper.get_toolchain_global_make_variables(toolchain, feature_configuration)
+        make_variables.update(cc_helper.get_cc_flags_make_variable(ctx, feature_configuration, toolchain))
+        local_includes = cc_helper.include_dirs(ctx, make_variables, attr = "local_includes")
 
     user_compile_flags = []
     user_compile_flags.extend(_get_compile_rule_copts(common_variables))
@@ -174,16 +182,16 @@ def _compile(
     compilation_contexts = (
         objc_compilation_context.cc_compilation_contexts +
         cc_helper.get_compilation_contexts_from_deps(
-            cc_helper.get_cc_runtimes(common_variables.ctx, True),
+            cc_helper.get_cc_runtimes(ctx, True),
         )
     )
-    runtimes_copts = cc_helper.get_cc_runtimes_copts(common_variables.ctx)
+    runtimes_copts = cc_helper.get_cc_runtimes_copts(ctx)
 
     return cc_common.compile(
-        actions = common_variables.ctx.actions,
+        actions = ctx.actions,
         feature_configuration = feature_configuration,
-        cc_toolchain = common_variables.toolchain,
-        name = common_variables.ctx.label.name,
+        cc_toolchain = toolchain,
+        name = ctx.label.name,
         srcs = srcs,
         public_hdrs = public_hdrs,
         private_hdrs = private_hdrs,
@@ -191,6 +199,7 @@ def _compile(
         defines = objc_compilation_context.defines,
         local_defines = common_variables.compilation_attributes.local_defines,
         includes = objc_compilation_context.includes,
+        local_includes = local_includes,
         system_includes = objc_compilation_context.system_includes,
         quote_includes = objc_compilation_context.quote_includes,
         compilation_contexts = compilation_contexts,
@@ -324,29 +333,35 @@ def _cc_compile_and_link(
         generate_module_map,
     )
 
-    purpose = "{}_non_objc_arc".format(_get_purpose(common_variables))
-    non_arc_primary_module_map_fc = _build_feature_configuration(
-        common_variables,
-        support_parse_headers = False,
-    )
+    # Still needed below for create_linking_context_from_compilation_outputs even when non_arc_srcs is empty.
     non_arc_extensions = _build_variable_extensions(ctx, arc_enabled = False)
-    (non_arc_compilation_context, non_arc_compilation_outputs) = _compile(
-        common_variables,
-        non_arc_primary_module_map_fc,
-        non_arc_extensions,
-        extra_compile_args,
-        priority_headers,
-        non_arc_srcs,
-        private_hdrs,
-        public_hdrs,
-        pch_header,
-        module_map,
-        purpose,
-        generate_module_map = False,
-    )
+    compilation_contexts = [arc_compilation_context]
+    non_arc_compilation_context = None
+    non_arc_compilation_outputs = None
+    if non_arc_srcs:
+        purpose = "{}_non_objc_arc".format(_get_purpose(common_variables))
+        non_arc_primary_module_map_fc = _build_feature_configuration(
+            common_variables,
+            support_parse_headers = False,
+        )
+        (non_arc_compilation_context, non_arc_compilation_outputs) = _compile(
+            common_variables,
+            non_arc_primary_module_map_fc,
+            non_arc_extensions,
+            extra_compile_args,
+            priority_headers,
+            non_arc_srcs,
+            private_hdrs,
+            public_hdrs,
+            pch_header,
+            module_map,
+            purpose,
+            generate_module_map = False,
+        )
+        compilation_contexts.append(non_arc_compilation_context)
 
     compilation_context = cc_common.merge_compilation_contexts(
-        compilation_contexts = [arc_compilation_context, non_arc_compilation_context],
+        compilation_contexts = compilation_contexts,
     )
 
     precompiled_compilation_outputs = cc_common.create_compilation_outputs(
@@ -354,12 +369,15 @@ def _cc_compile_and_link(
         objects = depset(objects),
     )
 
+    all_compilation_outputs = [
+        precompiled_compilation_outputs,
+        arc_compilation_outputs,
+    ]
+    if non_arc_srcs:
+        all_compilation_outputs.append(non_arc_compilation_outputs)
+
     compilation_outputs = cc_common.merge_compilation_outputs(
-        compilation_outputs = [
-            precompiled_compilation_outputs,
-            arc_compilation_outputs,
-            non_arc_compilation_outputs,
-        ],
+        compilation_outputs = all_compilation_outputs,
     )
 
     objc_linking_context = common_variables.objc_linking_context
@@ -398,19 +416,22 @@ def _cc_compile_and_link(
         ctx,
         generate_hidden_top_level_group = True,
     )
-    non_arc_output_groups = cc_helper.build_output_groups_for_emitting_compile_providers(
-        non_arc_compilation_outputs,
-        non_arc_compilation_context,
-        ctx.fragments.cpp,
-        common_variables.toolchain,
-        feature_configuration,
-        ctx,
-        generate_hidden_top_level_group = True,
-    )
+    if non_arc_srcs:
+        non_arc_output_groups = cc_helper.build_output_groups_for_emitting_compile_providers(
+            non_arc_compilation_outputs,
+            non_arc_compilation_context,
+            ctx.fragments.cpp,
+            common_variables.toolchain,
+            feature_configuration,
+            ctx,
+            generate_hidden_top_level_group = True,
+        )
 
-    merged_output_groups = cc_helper.merge_output_groups(
-        [arc_output_groups, non_arc_output_groups],
-    )
+        merged_output_groups = cc_helper.merge_output_groups(
+            [arc_output_groups, non_arc_output_groups],
+        )
+    else:
+        merged_output_groups = arc_output_groups
 
     return (compilation_context, linking_context, compilation_outputs, merged_output_groups)
 
@@ -444,8 +465,7 @@ def _get_pch_file(common_variables):
 
 def _get_purpose(common_variables):
     suffix = common_variables.intermediate_artifacts.archive_file_name_suffix
-    config = common_variables.ctx.bin_dir.path.split("/")[1]
-    return "Objc_build_arch_" + config + "_with_suffix_" + suffix
+    return "Objc_build_arch_with_suffix_" + suffix
 
 compilation_support = struct(
     register_compile_and_archive_actions = _register_compile_and_archive_actions,

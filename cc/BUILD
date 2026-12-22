@@ -257,6 +257,9 @@ bzl_library(
         ":cc_test",
         ":objc_import",
         ":objc_library",
+        # Preserves transitive *_impl / cc_postmark / cc_debug_helper exports
+        # for legacy internal callers.
+        # "//cc/private/rules_impl:core_rules",  # copybara-comment-this-out-please
     ],
 )
 
@@ -278,6 +281,26 @@ alias(
 # """  # copybara-comment-this-out-please
 
 cc_libc_top_alias(name = "current_libc_top")
+
+filegroup(
+    name = "for_bazel_tests",
+    testonly = 1,
+    srcs = [
+        "BUILD",
+        ":build_settings_bzl",
+        ":core_rules",
+        ":find_cc_toolchain_bzl",
+        # "//devtools/build_cleaner/skylark:bazel_osx_p4deps",  # copybara-comment-this-out-please
+        # "@bazel_features//:test_deps",  # copybara-comment-this-out-please
+        "//:for_bazel_tests",
+        "//cc/common:srcs",
+        # "//cc/google:srcs",  # copybara-comment-this-out-please
+        "//cc/private:srcs",
+        "@bazel_skylib//:test_deps",
+        "@com_google_protobuf//bazel/private:for_bazel_tests",
+    ],
+    visibility = ["//visibility:public"],
+)
 
 # unused target to test that we have the right bzl_library graph
 starlark_doc_extract_helper(
@@ -371,9 +394,8 @@ bzl_library(
     srcs = ["objc_library.bzl"],
     deps = [
         # "//devtools/build_cleaner/skylark:build_defs_lib",  # copybara-comment-this-out-please
-        # "//cc/google:objc_library_no_transition_bzl",  # copybara-comment-this-out-please
-        # "//cc/google:objc_library_transition_allowlist_bzl",  # copybara-comment-this-out-please
         # "//cc/private/rules_impl:objc_library",  # copybara-comment-this-out-please
+        # "//cc/private/rules_impl:objc_semantics",  # copybara-comment-this-out-please
         "@cc_compatibility_proxy//:proxy_bzl",  # copybara-uncomment-this-please
     ],
 )
@@ -418,24 +440,4 @@ bzl_library(
     name = "use_cc_toolchain",
     srcs = ["use_cc_toolchain.bzl"],
     deps = ["//cc/private:toolchain_types"],
-)
-
-filegroup(
-    name = "for_bazel_tests",
-    testonly = 1,
-    srcs = [
-        "BUILD",
-        ":build_settings_bzl",
-        ":core_rules",
-        ":find_cc_toolchain_bzl",
-        # "//devtools/build_cleaner/skylark:bazel_osx_p4deps",  # copybara-comment-this-out-please
-        # "@bazel_features//:test_deps",  # copybara-comment-this-out-please
-        "//:for_bazel_tests",
-        "//cc/common:srcs",
-        # "//cc/google:srcs",  # copybara-comment-this-out-please
-        "//cc/private:srcs",
-        "@bazel_skylib//:test_deps",
-        "@com_google_protobuf//bazel/private:for_bazel_tests",
-    ],
-    visibility = ["//visibility:public"],
 )

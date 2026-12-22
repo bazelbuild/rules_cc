@@ -57,3 +57,142 @@ printf '%s\n' \
   -object "${OBJECT_WITH_SPACE}" \
   -object "${SECOND_OBJECT}" > "${WORK_DIR}/expected.args"
 diff -u "${WORK_DIR}/expected.args" "${WORK_DIR}/llvm-cov.args"
+
+# Check that failures from the coverage tools propagate to the caller.
+coverage_dir="${WORK_DIR}/failure-coverage"
+root="${WORK_DIR}/root"
+manifest="${WORK_DIR}/failure-manifest"
+failing_tool="${WORK_DIR}/failing_tool"
+mkdir -p "$coverage_dir" "$root"
+: > "$manifest"
+
+cat > "$failing_tool" <<'INNER'
+#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then
+  echo "gcov (GCC) 8.0.0"
+  exit 0
+fi
+echo "fake coverage tool failed: $1" >&2
+exit 1
+INNER
+chmod +x "$failing_tool"
+
+assert_collection_fails() {
+  local expected="$1"
+  shift
+  local output
+  if output="$(env COVERAGE_DIR="$coverage_dir" COVERAGE_MANIFEST="$manifest" \
+      "$@" bash "${SCRIPT}" 2>&1)"; then
+    echo "Expected coverage collection to fail after $expected failed" >&2
+    exit 1
+  fi
+  if [[ "$output" != *"fake coverage tool failed: $expected"* ]]; then
+    echo "Expected $expected failure, got: $output" >&2
+    exit 1
+  fi
+}
+
+touch "$coverage_dir/test.profraw"
+assert_collection_fails merge \
+    GENERATE_LLVM_LCOV=1 LLVM_PROFDATA="$failing_tool" LLVM_COV=true
+assert_collection_fails export \
+    GENERATE_LLVM_LCOV=1 LLVM_PROFDATA=true LLVM_COV="$failing_tool"
+
+rm "$coverage_dir/test.profraw"
+echo test.gcno > "$manifest"
+touch "$root/test.gcno" "$coverage_dir/test.gcda"
+assert_collection_fails -i \
+    BAZEL_CC_COVERAGE_TOOL=GCOV COVERAGE_GCOV_PATH="$failing_tool" ROOT="$root"
+if [[ -L "$coverage_dir/gcov" ]]; then
+  echo "The temporary gcov symlink was not removed after failure" >&2
+  exit 1
+fi
+
+# Check that gcov succeeding without producing output files does not fail
+# coverage collection under set -e, and that both .gcov and .gcov.json.gz
+# outputs are still collected when produced.
+gcov_cwd="${WORK_DIR}/gcov-cwd"
+gcov_no_output_coverage="${WORK_DIR}/gcov-no-output-coverage"
+gcov_text_coverage="${WORK_DIR}/gcov-text-coverage"
+gcov_json_coverage="${WORK_DIR}/gcov-json-coverage"
+no_output_gcov="${WORK_DIR}/no_output_gcov"
+text_gcov="${WORK_DIR}/text_gcov"
+json_gcov="${WORK_DIR}/json_gcov"
+mkdir -p "${gcov_cwd}" "${gcov_no_output_coverage}" "${gcov_text_coverage}" "${gcov_json_coverage}"
+touch "${gcov_no_output_coverage}/test.gcda" "${gcov_text_coverage}/test.gcda" "${gcov_json_coverage}/test.gcda"
+
+cat > "${no_output_gcov}" <<'INNER'
+#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then
+  echo "gcov (GCC) 8.0.0"
+  exit 0
+fi
+exit 0
+INNER
+chmod +x "${no_output_gcov}"
+
+(
+  cd "${gcov_cwd}"
+  env COVERAGE_DIR="${gcov_no_output_coverage}" \
+      COVERAGE_MANIFEST="${manifest}" \
+      BAZEL_CC_COVERAGE_TOOL=GCOV \
+      COVERAGE_GCOV_PATH="${no_output_gcov}" \
+      ROOT="${root}" \
+      bash "${SCRIPT}"
+)
+if [[ -L "${gcov_no_output_coverage}/gcov" ]]; then
+  echo "The temporary gcov symlink was not removed after empty gcov output" >&2
+  exit 1
+fi
+
+cat > "${text_gcov}" <<'INNER'
+#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then
+  echo "gcov (GCC) 8.0.0"
+  exit 0
+fi
+printf 'file:test.cc\n' > test.cc.gcov
+INNER
+chmod +x "${text_gcov}"
+
+(
+  cd "${gcov_cwd}"
+  env COVERAGE_DIR="${gcov_text_coverage}" \
+      COVERAGE_MANIFEST="${manifest}" \
+      BAZEL_CC_COVERAGE_TOOL=GCOV \
+      COVERAGE_GCOV_PATH="${text_gcov}" \
+      ROOT="${root}" \
+      bash "${SCRIPT}"
+)
+if [[ -e "${gcov_cwd}/test.cc.gcov" ]]; then
+  echo "Temporary .gcov file was not removed after collection" >&2
+  exit 1
+fi
+printf 'file:test.cc\n' > "${WORK_DIR}/expected.gcov"
+diff -u "${WORK_DIR}/expected.gcov" "${gcov_text_coverage}/_cc_coverage.gcov"
+
+cat > "${json_gcov}" <<'INNER'
+#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then
+  echo "gcov (GCC) 9.0.0"
+  exit 0
+fi
+printf 'json-payload\n' > test.cc.gcov.json.gz
+INNER
+chmod +x "${json_gcov}"
+
+(
+  cd "${gcov_cwd}"
+  env COVERAGE_DIR="${gcov_json_coverage}" \
+      COVERAGE_MANIFEST="${manifest}" \
+      BAZEL_CC_COVERAGE_TOOL=GCOV \
+      COVERAGE_GCOV_PATH="${json_gcov}" \
+      ROOT="${root}" \
+      bash "${SCRIPT}"
+)
+if [[ -e "${gcov_cwd}/test.cc.gcov.json.gz" ]]; then
+  echo "Temporary .gcov.json.gz file was not moved after collection" >&2
+  exit 1
+fi
+printf 'json-payload\n' > "${WORK_DIR}/expected.gcov.json.gz"
+diff -u "${WORK_DIR}/expected.gcov.json.gz" "${gcov_json_coverage}/test.cc.gcov.json.gz"

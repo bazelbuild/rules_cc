@@ -172,26 +172,31 @@ def _lto_indexing_action(
     lto_mapping = {}
     static_library_artifacts = set()
     for lib in static_libraries_to_link:
-        if not lib._contains_objects:
-            continue
         pic = (prefer_pic_libs and lib.pic_static_library != None) or lib.static_library == None
-        if pic:
-            library_artifact = lib.pic_static_library
-            objects = lib.pic_objects
-            shared_non_lto_backends = lib._pic_shared_non_lto_backends
-            lib_lto_compilation_context = lib._pic_lto_compilation_context
-        else:
-            library_artifact = lib.static_library
-            objects = lib.objects
-            shared_non_lto_backends = lib._shared_non_lto_backends
-            lib_lto_compilation_context = lib._lto_compilation_context
+        library_artifact = lib.pic_static_library if pic else lib.static_library
         if library_artifact in static_library_artifacts:
             # Duplicated static libraries are linked just once and don't error out.
             # TODO(b/413333884): Clean up violations and error out
             continue
+
+        # Record the archive before skipping libraries linked via their archive, matching the
+        # first-occurrence-wins dedup in create_libraries_to_link_values.
+        static_library_artifacts.add(library_artifact)
+
+        # Precompiled and `link_as_archive` libraries are linked via their (non-bitcode) archive,
+        # so their objects are not LTO indexing inputs.
+        if not lib._contains_objects or lib._link_as_archive:
+            continue
+        if pic:
+            objects = lib.pic_objects
+            shared_non_lto_backends = lib._pic_shared_non_lto_backends
+            lib_lto_compilation_context = lib._pic_lto_compilation_context
+        else:
+            objects = lib.objects
+            shared_non_lto_backends = lib._shared_non_lto_backends
+            lib_lto_compilation_context = lib._lto_compilation_context
         if shared_non_lto_backends == None:
             shared_non_lto_backends = {}
-        static_library_artifacts.add(library_artifact)
         for a in objects:
             # If this link includes object files from another library, that library must be
             # statically linked.
@@ -238,8 +243,8 @@ def _lto_indexing_action(
     build_variables = variables_extensions | setup_lto_indexing_variables(
         cc_toolchain,
         feature_configuration,
-        # TODO(b/338618120): remove cheat using the root of one of the created outputs
-        _cc_internal.actions2ctx_cheat(actions).bin_dir.path,
+        # The LTO backend outputs are declared with the same actions and thus share this root.
+        thinlto_param_file.root.path,
         thinlto_param_file.path,
         thinlto_merged_object_file.path,
         lto_output_root_prefix,

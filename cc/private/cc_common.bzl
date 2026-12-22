@@ -190,22 +190,19 @@ def _create_library_to_link(
         dynamic_library_symlink_path = "",
         interface_library_symlink_path = "",
         must_keep_debug = _UNBOUND):
-    if lto_compilation_context != _UNBOUND:
+    if lto_compilation_context != _UNBOUND or \
+       pic_lto_compilation_context != _UNBOUND or \
+       must_keep_debug != _UNBOUND or \
+       objects != _UNBOUND or \
+       pic_objects != _UNBOUND:
         _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
-    else:  # lto_compilation_context == _UNBOUND
+
+    if lto_compilation_context == _UNBOUND:
         lto_compilation_context = None
-    if pic_lto_compilation_context != _UNBOUND:
-        _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
-    else:  # pic_lto_compilation_context == _UNBOUND
+    if pic_lto_compilation_context == _UNBOUND:
         pic_lto_compilation_context = None
-    if must_keep_debug != _UNBOUND:
-        _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
-    else:
+    if must_keep_debug == _UNBOUND:
         must_keep_debug = False
-    if objects != _UNBOUND:
-        _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
-    if pic_objects != _UNBOUND:
-        _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
 
     # We cannot check if experimental_starlark_cc_import is set or not here,
     # since there is not ctx. So for a native code to perform the check
@@ -403,10 +400,6 @@ def _incompatible_disable_objc_library_transition():
     _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
     return _cc_common_internal.incompatible_disable_objc_library_transition()
 
-def _add_go_exec_groups_to_binary_rules():
-    _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
-    return _cc_common_internal.add_go_exec_groups_to_binary_rules()
-
 def _get_tool_requirement_for_action(*, feature_configuration, action_name):
     _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
     return _get_execution_requirements(
@@ -493,7 +486,6 @@ def _compile(
         language = None,
         purpose = _UNBOUND,
         separate_module_headers = _UNBOUND,
-        module_interfaces = _UNBOUND,
         non_compilation_additional_inputs = _UNBOUND):
     if module_map != _UNBOUND or \
        additional_module_maps != _UNBOUND or \
@@ -505,7 +497,6 @@ def _compile(
        hdrs_checking_mode != _UNBOUND or \
        implementation_compilation_contexts != _UNBOUND or \
        separate_module_headers != _UNBOUND or \
-       module_interfaces != _UNBOUND or \
        non_compilation_additional_inputs != _UNBOUND:
         _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
 
@@ -527,12 +518,10 @@ def _compile(
         implementation_compilation_contexts = []
     if separate_module_headers == _UNBOUND:
         separate_module_headers = []
-    if module_interfaces == _UNBOUND:
-        module_interfaces = []
     if non_compilation_additional_inputs == _UNBOUND:
         non_compilation_additional_inputs = []
 
-    has_tuple = _check_all_sources_contain_tuples_or_none_of_them([srcs, module_interfaces, private_hdrs, public_hdrs])
+    has_tuple = _check_all_sources_contain_tuples_or_none_of_them([srcs, private_hdrs, public_hdrs])
     if has_tuple:
         _cc_internal.check_private_api(allowlist = _PRIVATE_STARLARKIFICATION_ALLOWLIST)
 
@@ -542,7 +531,6 @@ def _compile(
         cc_toolchain = cc_toolchain,
         name = name,
         srcs = srcs,
-        module_interfaces = module_interfaces,
         public_hdrs = public_hdrs,
         private_hdrs = private_hdrs,
         textual_hdrs = textual_hdrs,
@@ -778,7 +766,6 @@ cc_common = struct(
     merge_compilation_contexts = merge_compilation_contexts,
     legacy_cc_flags_make_variable_do_not_use = _legacy_cc_flags_make_variable_do_not_use,
     incompatible_disable_objc_library_transition = _incompatible_disable_objc_library_transition,
-    add_go_exec_groups_to_binary_rules = _add_go_exec_groups_to_binary_rules,
     is_cc_toolchain_resolution_enabled_do_not_use = _is_cc_toolchain_resolution_enabled_do_not_use,
     create_cc_toolchain_config_info = create_cc_toolchain_config_info,
     create_linking_context_from_compilation_outputs = _create_linking_context_from_compilation_outputs,

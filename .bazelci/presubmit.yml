@@ -15,9 +15,10 @@
 
 .coverage_targets: &coverage_targets
   <<: *common_targets
-  ? "-//tests/integration/..."
+  ? &exclude_integration_tests "-//tests/integration/..."
 
-.targets_unsupported_by_bazel_less_than_9: &targets_unsupported_by_bazel_less_than_9
+.build_targets_bazel_less_than_9: &build_targets_bazel_less_than_9
+  <<: *build_targets
   ? "-//tests/rule_based_toolchain/..." # proto.encode_text doesn't support None
   ? "-//cc:optional_current_cc_toolchain" # Not supported in Bazel 6
   ? "-//tests/system_library:system_library_test" # Should be skipped on Windows and MacOS
@@ -26,15 +27,11 @@
   ? "-//tests/builtins_bzl/..." # Only intended to work at HEAD
   ? "-//tests/cc/bazel/extension_support/..." # Not supported in Bazel 7
 
-.build_targets_bazel_less_than_9: &build_targets_bazel_less_than_9
-  <<: *build_targets
-  <<: *targets_unsupported_by_bazel_less_than_9
 .test_targets_bazel_less_than_9: &test_targets_bazel_less_than_9
-  <<: *test_targets
-  <<: *targets_unsupported_by_bazel_less_than_9
+  <<: *build_targets_bazel_less_than_9
 .coverage_targets_bazel_less_than_9: &coverage_targets_bazel_less_than_9
-  <<: *coverage_targets
-  <<: *targets_unsupported_by_bazel_less_than_9
+  <<: *build_targets_bazel_less_than_9
+  ? *exclude_integration_tests
 
 .windows_test_flags: &windows_test_flags {}
 
@@ -46,8 +43,7 @@
   ? "--test_output=errors"
 
 .windows_coverage_flags: &windows_coverage_flags
-  <<: *common_coverage_flags
-  <<: *windows_test_flags
+  <<: [*windows_test_flags, *common_coverage_flags]
   # Starting in Bazel 9 coverage collection causes some tests to fail.
   # https://github.com/bazelbuild/rules_cc/issues/613
   ? "--test_env=IGNORE_COVERAGE_COLLECTION_FAILURES=1"

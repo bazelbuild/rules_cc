@@ -25,7 +25,7 @@ load("//cc/common:cc_shared_library_hint_info.bzl", "CcSharedLibraryHintInfo")
 load("//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 
 def _same_package_or_above(label_a, label_b):
-    if label_a.workspace_name != label_b.workspace_name:
+    if label_a.repo_name != label_b.repo_name:
         return False
     package_a_tokenized = label_a.package.split("/")
     package_b_tokenized = label_b.package.split("/")
@@ -40,7 +40,7 @@ def _same_package_or_above(label_a, label_b):
     return True
 
 def _check_if_target_under_path(value, pattern):
-    if pattern.workspace_name != value.workspace_name:
+    if pattern.repo_name != value.repo_name:
         return False
     if pattern.name == "__pkg__":
         return pattern.package == value.package
@@ -75,6 +75,7 @@ def _linking_order_test_impl(env, target):
 
         env.expect.that_collection(args).contains_at_least([
             "-lprivate_lib_so",
+            "-Wl,-rpath,linkopts_only",
         ])
 
         env.expect.where(
@@ -216,7 +217,7 @@ def _paths_test_impl(env, _):
     env.expect.that_bool(_check_if_target_under_path(Label("@@foo//bar"), Label("@@foo//bar/baz:__subpackages__"))).equals(False)
     env.expect.that_bool(_check_if_target_under_path(Label("//bar"), Label("//bar/baz:__pkg__"))).equals(False)
 
-    env.expect.that_bool(_check_if_target_under_path(Label("//foo/bar:baz"), Label("//:__subpackages__"))).equals(True)
+    env.expect.that_bool(_check_if_target_under_path(Label("//foo/bar:baz"), Label("//:__subpackages__"))).equals(True)  # copybara-ignore
 
 def _paths_test_macro(name):
     cc_library(

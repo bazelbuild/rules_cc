@@ -39,11 +39,16 @@ code) or generated.
 the assembler. Preprocessed assembly files (.S) are preprocessed and are typically built
 using the C/C++ compiler.
 </p>
-<p>A <code>.h</code> file will not be compiled, but will be available for
-   inclusion by sources in this rule. Both <code>.cc</code> and
-   <code>.h</code> files can directly include headers listed in
-   these <code>srcs</code> or in the <code>hdrs</code> of this rule or any
-   rule listed in the <code>deps</code> argument.
+<p>A <code>.h</code> file will not be compiled directly into an object file,
+   but will be available for inclusion by sources in this rule. However,
+   headers in <code>srcs</code> may still be parsed or compiled when features
+   such as <code>parse_headers</code> or <code>header_modules</code> are
+   enabled. Headers that cannot be parsed or compiled on their own should use
+   the <code>.inc</code> extension or, for <code>cc_library</code>, be listed
+   in <code>textual_hdrs</code>. Both <code>.cc</code> and <code>.h</code>
+   files can directly include headers listed in these <code>srcs</code> or in
+   the <code>hdrs</code> of this rule or any rule listed in the
+   <code>deps</code> argument.
 </p>
 <p>All <code>#include</code>d files must be mentioned in the
    <code>hdrs</code> attribute of this or referenced <code>cc_library</code>
@@ -76,6 +81,9 @@ using the C/C++ compiler.
 <li>Shared library, versioned or unversioned: <code>.so</code>,
   <code>.so.<i>version</i></code></li>
 <li>Object file: <code>.o</code>, <code>.pic.o</code></li>
+<li>C++20 module interface: <code>.cppm</code>, <code>.ixx</code>,
+  <code>.ccm</code>, <code>.cxxm</code>, <code>.c++m</code>, <code>.mpp</code>,
+  <code>.mxx</code> (requires <code>--experimental_cpp_modules</code>)</li>
 </ul>
 
 <p>
@@ -84,23 +92,6 @@ using the C/C++ compiler.
   accordance with gcc convention.
 </p>
 """,
-    ),
-    "module_interfaces": attr.label_list(
-        allow_files = True,
-        doc = """
-The list of files are regarded as C++20 Modules Interface.
-
-<p>
-C++ Standard has no restriction about module interface file extension
-<ul>
-<li>Clang use cppm </li>
-<li>GCC can use any source file extension </li>
-<li>MSVC use ixx </li>
-</ul>
-</p>
-<p>The use is guarded by the flag
-<code>--experimental_cpp_modules</code>.</p>
-        """,
     ),
     "data": attr.label_list(
         allow_files = True,
@@ -233,7 +224,7 @@ Dependencies that are only made available to the C++ linker command.
         doc = """
 Any additional files you might want to pass to the compiler command line, such as sanitizer
 ignorelists, for example. Files specified here can then be used in copts with the
-$(location) function.
+$(execpath) function.
 """,
     ),
     "win_def_file": attr.label(

@@ -19,6 +19,7 @@ load("@bazel_skylib//lib:paths.bzl", "paths")
 load(
     "//cc/common:cc_helper_internal.bzl",
     "root_relative_path",
+    "validate_variables_extension",
     "wrap_with_check_private_api",
     _use_pic_for_binaries = "use_pic_for_binaries",
     _use_pic_for_dynamic_libs = "use_pic_for_dynamic_libs",
@@ -151,6 +152,7 @@ def create_cc_link_actions(
     if not compilation_outputs:
         compilation_outputs = EMPTY_COMPILATION_OUTPUTS
     linkopts = list(linkopts)
+    variables_extension = validate_variables_extension(variables_extension)
 
     cpp_config = cc_toolchain._cpp_configuration
     use_pic_for_binaries = _use_pic_for_binaries(cpp_config, feature_configuration)
@@ -232,11 +234,27 @@ def create_cc_link_actions(
 
     library_to_link = None
     if dynamic_library | static_library:
+        # `link_as_archive` is a rule-semantics feature and need not be declared by the toolchain,
+        # so it is checked with is_requested(). See docs/features.md#link_as_archive.
+        link_as_archive = feature_configuration.is_requested(feature_names.LINK_AS_ARCHIVE)
+        if (link_as_archive and static_library and
+            compilation_outputs._lto_compilation_context.lto_bitcode_inputs):
+            # Dependents would link a bitcode archive, but ThinLTO indexing and backends need the
+            # individual objects. cc_library disables ThinLTO when `link_as_archive` is requested;
+            # other rules must do the same.
+            fail(("'{}' requests the '{}' feature, which requires native objects, but it was " +
+                  "compiled to LTO bitcode. Disable ThinLTO for this target " +
+                  "(features = [\"-{}\"]). See docs/features.md#link_as_archive in rules_cc.").format(
+                name,
+                feature_names.LINK_AS_ARCHIVE,
+                feature_names.THIN_LTO,
+            ))
         library_to_link = make_library_to_link(
             **(dynamic_library | static_library |
                dict(
                    _disable_whole_archive =
                        feature_configuration.is_enabled(feature_names.DISABLE_WHOLE_ARCHIVE_FOR_STATIC_LIB),
+                   _link_as_archive = link_as_archive,
                    alwayslink = alwayslink,
                    _contains_objects = True,
                ))

@@ -381,6 +381,8 @@ _user_compile_flags_feature = feature(
                 ACTION_NAMES.cpp_header_parsing,
                 ACTION_NAMES.cpp_module_compile,
                 ACTION_NAMES.cpp_module_codegen,
+                ACTION_NAMES.objc_compile,
+                ACTION_NAMES.objcpp_compile,
                 ACTION_NAMES.lto_backend,
                 ACTION_NAMES.clif_match,
             ],

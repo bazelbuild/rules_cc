@@ -116,7 +116,7 @@ def _get_linkstatic_default_for_test():
         "//conditions:default": False,
     })
 
-def _get_cc_link_memlimit(_compilation_mode, exec_info):
+def _get_cc_link_memlimit(_compilation_mode, exec_info, _exec_properties):
     return exec_info
 
 def _get_nocopts_attr():
@@ -204,6 +204,8 @@ semantics = struct(
     needs_include_validation = _needs_include_validation,
     extra_exec_groups = {},
     dynamic_deps_extra_docs = "",
+    strip_include_prefix_extra_docs = "",
+    include_prefix_extra_docs = "",
     stamp_extra_docs = "",
     malloc_docs = """
  Override the default dependency on malloc.

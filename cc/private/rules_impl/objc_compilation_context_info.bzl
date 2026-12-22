@@ -30,11 +30,11 @@ def _objc_compilation_context_info_init(
         cc_compilation_contexts = [],
         implementation_cc_compilation_contexts = [],
         providers = []):
-    strict_dependency_includes = [
-        path
+    strict_dependency_includes = {
+        path: None
         for objc_provider in providers
         for path in objc_provider.strict_include.to_list()
-    ]
+    }.keys()
 
     # buildifier: disable=unsorted-dict-items
     return {

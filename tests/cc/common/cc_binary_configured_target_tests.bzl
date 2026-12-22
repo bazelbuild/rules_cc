@@ -13,10 +13,12 @@ load("//cc:cc_test.bzl", _actual_cc_test = "cc_test")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//tests/cc/testutil:cc_analysis_test.bzl", "MOCK_TOOLCHAINS", "cc_analysis_test")
 load("//tests/cc/testutil:cc_binary_target_subject.bzl", "cc_binary_target_subject")
+load("//tests/cc/testutil:cc_info_subject.bzl", "cc_info_subject")
 load("//tests/cc/testutil:link_action_subject.bzl", "link_action_subject")
 load(
     "//tests/cc/testutil:mock_rules.bzl",
     "cc_runtimes_toolchain",
+    "mock_dynamic_runtime_library",
     "mock_go_library",
     "mock_runtime_library",
 )
@@ -448,6 +450,89 @@ def _test_cc_shared_library_generated_def_file_shared_lib_name_with_subdir(name,
         shared_lib_name = "subdir/custom_foo.dll",
         **kwargs
     )
+
+def _cc_shared_library_indirect_dynamic_deps_test(name, impl, test_features = [], **kwargs):
+    # a_shared -> b_shared -> c_shared, parallel to a -> b -> c. b is exported
+    # by b_shared, so c is never reached from a and c_shared is only an
+    # indirect dynamic dependency of a_shared.
+    util.helper_target(
+        cc_library,
+        name = name + "/c",
+        srcs = ["c.cc"],
+    )
+    util.helper_target(
+        cc_shared_library,
+        name = name + "/c_shared",
+        deps = [name + "/c"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/b",
+        srcs = ["b.cc"],
+        deps = [name + "/c"],
+    )
+    util.helper_target(
+        cc_shared_library,
+        name = name + "/b_shared",
+        dynamic_deps = [name + "/c_shared"],
+        deps = [name + "/b"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/a",
+        srcs = ["a.cc"],
+        deps = [name + "/b"],
+    )
+    util.helper_target(
+        cc_shared_library,
+        name = name + "/a_shared",
+        dynamic_deps = [name + "/b_shared"],
+        deps = [name + "/a"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = impl,
+        target = name + "/a_shared",
+        test_features = [
+            FEATURE_NAMES.supports_pic,
+            FEATURE_NAMES.supports_dynamic_linker,
+        ] + test_features,
+        **kwargs
+    )
+
+def _test_cc_shared_library_does_not_link_indirect_dynamic_deps(name, **kwargs):
+    _cc_shared_library_indirect_dynamic_deps_test(
+        name,
+        impl = _test_cc_shared_library_does_not_link_indirect_dynamic_deps_impl,
+        **kwargs
+    )
+
+def _test_cc_shared_library_does_not_link_indirect_dynamic_deps_impl(env, target):
+    # On Unix, symbols a_shared uses from c_shared are resolved at load time,
+    # where c_shared is loaded as a dependency of b_shared.
+    link_action = env.expect.that_target(target).action_named("CppLink")
+    link_action.inputs().contains_predicate(matching.file_basename_equals("libb_shared.so"))
+    link_action.inputs().not_contains_predicate(matching.file_basename_contains("c_shared"))
+
+def _test_cc_shared_library_links_indirect_dynamic_deps_on_windows(name, **kwargs):
+    _cc_shared_library_indirect_dynamic_deps_test(
+        name,
+        impl = _test_cc_shared_library_links_indirect_dynamic_deps_on_windows_impl,
+        test_features = [
+            FEATURE_NAMES.copy_dynamic_libraries_to_binary,
+            FEATURE_NAMES.targets_windows,
+        ],
+        **kwargs
+    )
+
+def _test_cc_shared_library_links_indirect_dynamic_deps_on_windows_impl(env, target):
+    # A DLL has to resolve all of its symbols at link time, so a_shared also
+    # links c_shared, whose symbols it can use through b's headers.
+    link_action = env.expect.that_target(target).action_named("CppLink")
+    link_action.inputs().contains_at_least_predicates([
+        matching.file_basename_equals("libb_shared.so"),
+        matching.file_basename_equals("libc_shared.so"),
+    ])
 
 def _test_duplicate_linkopts(name, **kwargs):
     util.helper_target(
@@ -1042,6 +1127,112 @@ def _test_runfiles_library_linkable_more_than_once_impl(env, target):
         matching.file_basename_contains("b_shared"),
     ])
 
+def _cc_shared_library_with_runtimes_test(name, runtimes, impl, **kwargs):
+    util.helper_target(
+        cc_runtimes_toolchain,
+        name = name + "/runtimes_toolchain",
+        runtimes = runtimes,
+    )
+    native.toolchain(
+        name = name + "/cc_runtimes_toolchain",
+        toolchain = name + "/runtimes_toolchain",
+        toolchain_type = Label("@bazel_tools//tools/cpp:cc_runtimes_toolchain_type"),
+        tags = ["manual", "notap"],
+    )
+    util.helper_target(
+        cc_library,
+        name = name + "/foo",
+        srcs = ["foo.cc"],
+    )
+    util.helper_target(
+        cc_shared_library,
+        name = name + "/foo_shared",
+        deps = [name + "/foo"],
+    )
+    cc_analysis_test(
+        name = name,
+        impl = impl,
+        target = name + "/foo_shared",
+        test_features = [
+            FEATURE_NAMES.supports_pic,
+            FEATURE_NAMES.supports_dynamic_linker,
+        ],
+        config_settings = {
+            "//command_line_option:extra_toolchains": ",".join(
+                MOCK_TOOLCHAINS + [
+                    "//tests/cc/common:" + name + "/cc_runtimes_toolchain",
+                ],
+            ),
+        },
+        **kwargs
+    )
+
+def _test_cc_shared_library_runtimes_runfiles(name, **kwargs):
+    util.helper_target(
+        mock_runtime_library,
+        name = name + "/static_runtime",
+    )
+    util.helper_target(
+        mock_dynamic_runtime_library,
+        name = name + "/dynamic_runtime",
+    )
+    _cc_shared_library_with_runtimes_test(
+        name = name,
+        runtimes = [name + "/static_runtime", name + "/dynamic_runtime"],
+        impl = _test_cc_shared_library_runtimes_runfiles_impl,
+        **kwargs
+    )
+
+def _test_cc_shared_library_runtimes_runfiles_impl(env, target):
+    link_action = env.expect.that_target(target).action_named("CppLink")
+    link_action.inputs().contains_at_least_predicates([
+        matching.file_basename_equals("libstatic_runtime.a"),
+        matching.file_basename_equals("libdynamic_runtime.so"),
+    ])
+
+    # The runtime that is only available as a shared library must be in the
+    # runfiles, so that the library can be loaded by something that is not a
+    # cc_binary. The static one is linked in and must not be.
+    runfiles = env.expect.that_target(target).runfiles()
+    runfiles.contains_predicate(matching.custom(
+        "_solib_*/libdynamic_runtime.so",
+        lambda path: "/_solib_" in path and path.endswith("/libdynamic_runtime.so"),
+    ))
+    runfiles.not_contains_predicate(matching.str_endswith("libstatic_runtime.a"))
+
+def _test_cc_shared_library_runtimes_runfiles_static_and_shared(name, **kwargs):
+    util.helper_target(
+        mock_dynamic_runtime_library,
+        name = name + "/static_and_shared_runtime",
+        static_library = True,
+    )
+    _cc_shared_library_with_runtimes_test(
+        name = name,
+        runtimes = [name + "/static_and_shared_runtime"],
+        impl = _test_cc_shared_library_runtimes_runfiles_static_and_shared_impl,
+        **kwargs
+    )
+
+def _test_cc_shared_library_runtimes_runfiles_static_and_shared_impl(env, target):
+    # A runtime whose LibraryToLink has both a static and a shared library is
+    # linked statically into the cc_shared_library, so its shared library is
+    # not needed at load time and must not be in the runfiles.
+    link_action = env.expect.that_target(target).action_named("CppLink")
+    link_action.inputs().contains_predicate(
+        matching.file_basename_equals("libstatic_and_shared_runtime.a"),
+    )
+    link_action.inputs().not_contains_predicate(
+        matching.file_basename_equals("libstatic_and_shared_runtime.so"),
+    )
+
+    runfiles = env.expect.that_target(target).runfiles()
+    runfiles.not_contains_predicate(
+        matching.str_endswith("libstatic_and_shared_runtime.so"),
+    )
+    runfiles.not_contains_predicate(
+        matching.str_endswith("libstatic_and_shared_runtime.a"),
+    )
+
 def _test_ignore_custom_malloc(name, **kwargs):
     _create_dep_tree(name, use_actual_cc_binary = True)
     custom_malloc_label = Label("//tests/cc/common:" + name + "/system_malloc")
@@ -1383,7 +1574,7 @@ def _test_additional_linker_inputs(name, **kwargs):
         name = name + "/bin",
         srcs = ["main.cc"],
         additional_linker_inputs = [":" + name + "/gen_extra"],
-        linkopts = ["--option=$(location :" + name + "/gen_extra)"],
+        linkopts = ["--option=$(execpath :" + name + "/gen_extra)"],
     )
     cc_analysis_test(
         name = name,
@@ -1944,6 +2135,29 @@ def _test_link_shared_does_not_have_to_provide_extension_impl(env, target):
     executable = target[DefaultInfo].files_to_run.executable
     env.expect.that_str(executable.basename).equals("libfoo.so")
 
+# Regression test: the "copy_dynamic_libraries_to_binary" feature clobbered the libraries returned
+# in the CcInfo provider, so a cc_binary(linkshared = True) advertised no library at all.
+def _test_link_shared_reports_library_with_copied_dynamic_libraries(name, **kwargs):
+    util.helper_target(
+        cc_binary,
+        name = name + "/foo",
+        srcs = ["foo.cc"],
+        linkshared = True,
+    )
+    cc_analysis_test(
+        name = name,
+        impl = _link_shared_reports_library_impl,
+        target = name + "/foo",
+        test_features = [FEATURE_NAMES.copy_dynamic_libraries_to_binary],
+        **kwargs
+    )
+
+def _link_shared_reports_library_impl(env, target):
+    cc_info_subject.from_target(env, target).native_libraries().transform(
+        desc = "dynamic_library basename",
+        map_each = lambda library: library.dynamic_library.basename,
+    ).contains_exactly(["libfoo.so"])
+
 def _test_pdb_files(name, **kwargs):
     util.helper_target(
         cc_binary,
@@ -2485,6 +2699,9 @@ def cc_binary_configured_target_tests(name):
             _test_cc_shared_library_generated_def_file_msvc_dll_pattern,
             _test_cc_shared_library_generated_def_file_shared_lib_name,
             _test_cc_shared_library_generated_def_file_shared_lib_name_with_subdir,
+            _test_cc_shared_library_does_not_link_indirect_dynamic_deps,
+            _test_cc_shared_library_links_indirect_dynamic_deps_on_windows,
+            _test_link_shared_reports_library_with_copied_dynamic_libraries,
             _test_linker_toolchain_feature,
             _test_link_staticness_binary_static_dynamic_mode_default,
             _test_link_staticness_hello_test_dynamic_mode_default,
@@ -2503,6 +2720,8 @@ def cc_binary_configured_target_tests(name):
             _test_linking_mode_features_false_off,
             _test_cc_runtimes_added_to_libraries,
             _test_runfiles_library_linkable_more_than_once,  # copybara-uncomment-this-please
+            _test_cc_shared_library_runtimes_runfiles,
+            _test_cc_shared_library_runtimes_runfiles_static_and_shared,
         ])
 
     test_suite(

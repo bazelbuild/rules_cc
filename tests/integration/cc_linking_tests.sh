@@ -49,6 +49,28 @@ EOF
   "$binary" >> "$TEST_log" || fail "Binary failed"
 }
 
+function test_def_parser_from_cc_toolchain_runs_on_its_exec_platform() {
+  setup_cc_toolchain_on_second_exec_platform '"generate-def-file"' '"targets_windows"'
+  mkdir -p def_parser
+  cat > def_parser/BUILD <<'EOF'
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "lib",
+    srcs = ["lib.cc"],
+)
+EOF
+  echo "int f() { return 0; }" > def_parser/lib.cc
+  local -r flags=(
+    --extra_execution_platforms=//exec:a,//exec:b
+    --extra_toolchains=//exec:toolchain
+  )
+
+  # The default exec group would pick //exec:a, but the generate-def-file tool
+  # comes from the C++ toolchain, which only runs on //exec:b.
+  expect_execution_platform DefParser //def_parser:lib //exec:b "${flags[@]}"
+}
+
 function test_cc_static_library_path_mapping() {
   if is_windows; then
     return 0
@@ -76,6 +98,35 @@ EOF
     --experimental_output_paths=strip \
     --modify_execution_info='^CppTransitiveArchive$=+supports-path-mapping' \
     >& "$TEST_log" || fail "Build with archive path mapping failed"
+}
+
+function test_cc_static_library_runs_on_cc_toolchain_exec_platform() {
+  setup_cc_toolchain_on_second_exec_platform '"validate-static-library"'
+  mkdir -p static_library
+  cat > static_library/BUILD <<'EOF'
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
+
+cc_library(
+    name = "lib",
+    srcs = ["lib.cc"],
+)
+
+cc_static_library(
+    name = "static",
+    deps = [":lib"],
+)
+EOF
+  echo "int f() { return 0; }" > static_library/lib.cc
+  local -r flags=(
+    --extra_execution_platforms=//exec:a,//exec:b
+    --extra_toolchains=//exec:toolchain
+  )
+
+  # The default exec group would pick //exec:a, but the archiver and the
+  # validator come from the C++ toolchain, which only runs on //exec:b.
+  expect_execution_platform CppTransitiveArchive //static_library:static //exec:b "${flags[@]}"
+  expect_execution_platform ValidateStaticLibrary //static_library:static //exec:b "${flags[@]}"
 }
 
 function test_dynamic_library_with_comma_in_name() {
