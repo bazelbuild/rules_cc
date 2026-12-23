@@ -66,6 +66,7 @@ filegroup(
         "//cc/toolchains/args/compile_flags:srcs",
         "//cc/toolchains/args/compiler_input_flags:srcs",
         "//cc/toolchains/args/compiler_output_flags:srcs",
+        "//cc/toolchains/args/coverage:srcs",
         "//cc/toolchains/args/cpp_modules:srcs",
         "//cc/toolchains/args/def_file:srcs",
         "//cc/toolchains/args/dependency_file:srcs",

@@ -32,7 +32,10 @@ cc_toolchain(
     ],
     compiler = "gcc",
     enabled_features = ["@rules_cc//cc/toolchains/args:experimental_replace_legacy_action_config_features"],
-    known_features = ["@rules_cc//cc/toolchains/args:experimental_replace_legacy_action_config_features"],
+    known_features = [
+        "@rules_cc//cc/toolchains/args:experimental_replace_legacy_action_config_features",
+        "@rules_cc//cc/toolchains/args/coverage:feature",
+    ],
     make_variables = [":example_variable"],
     tags = ["manual"],
     tool_map = "//toolchains/gcc/tools:all_tools",
