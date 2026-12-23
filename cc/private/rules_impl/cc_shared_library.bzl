@@ -14,7 +14,6 @@
 
 """Implementation of cc_shared_library"""
 
-load("@com_google_protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cc:use_cc_toolchain.bzl", "use_cc_toolchain")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/common:cc_shared_library_hint_info.bzl", "CcSharedLibraryHintInfo")
@@ -79,7 +78,6 @@ graph_structure_aspect = aspect(
         [CcInfo],
         [CcSharedLibraryHintInfo],
         [CcSharedLibraryPropagateInfo],
-        [ProtoInfo],
         [platform_common.ToolchainInfo],
     ],
     required_aspect_providers = [[CcInfo], [CcSharedLibraryHintInfo]],

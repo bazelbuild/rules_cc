@@ -15,7 +15,6 @@
 """Starlark tests for cc_shared_library"""
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
-load("@com_google_protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("//cc:cc_library.bzl", "cc_library")
@@ -23,6 +22,7 @@ load("//cc/common:cc_common.bzl", "cc_common")
 load("//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/common:cc_shared_library_hint_info.bzl", "CcSharedLibraryHintInfo")
 load("//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
+load("//cc/common:cc_shared_library_propagate_info.bzl", "CcSharedLibraryPropagateInfo")
 
 def _same_package_or_above(label_a, label_b):
     if label_a.repo_name != label_b.repo_name:
@@ -356,16 +356,14 @@ forwarding_cc_lib_aspect = aspect(
 )
 
 def _wrapped_cc_lib_impl(ctx):
-    descriptor_set = ctx.actions.declare_file("fake.descriptor_set")
-    ctx.actions.write(descriptor_set, "")
-    return [WrappedCcInfo(cc_info = ctx.attr.deps[0][CcInfo]), ProtoInfo(srcs = [], deps = [], descriptor_set = descriptor_set)]
+    return [WrappedCcInfo(cc_info = ctx.attr.deps[0][CcInfo]), CcSharedLibraryPropagateInfo()]
 
 wrapped_cc_lib = rule(
     implementation = _wrapped_cc_lib_impl,
     attrs = {
         "deps": attr.label_list(providers = [CcInfo]),
     },
-    provides = [WrappedCcInfo, ProtoInfo],
+    provides = [WrappedCcInfo, CcSharedLibraryPropagateInfo],
 )
 
 def _forwarding_cc_lib_impl(ctx):
