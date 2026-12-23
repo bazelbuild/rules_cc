@@ -797,7 +797,6 @@ def _create_cc_compile_actions_with_cpp20_module_helper(
         source_artifact = cpp_source.file
         output_name = output_name_map[source_artifact]
         source_label = cpp_source.label
-        bitcode_output = feature_configuration.is_enabled(feature_names.THIN_LTO) and (("." + source_artifact.extension) in LTO_SOURCE_EXTENSIONS)
 
         module_file = source_to_module_file_map[source_artifact]
         if use_pic:
@@ -868,7 +867,7 @@ def _create_cc_compile_actions_with_cpp20_module_helper(
             output_category = artifact_category.CLIF_OUTPUT_PROTO if cpp_source.type == CPP_SOURCE_TYPE_CLIF_INPUT_PROTO else artifact_category.OBJECT_FILE,
             add_object = True,
             generate_dwo = should_create_per_object_debug_info(feature_configuration, cpp_configuration),
-            bitcode_output = bitcode_output,
+            bitcode_output = feature_configuration.is_enabled(feature_names.THIN_LTO),
             fdo_context = fdo_context,
             auxiliary_fdo_inputs = auxiliary_fdo_inputs,
             additional_compilation_inputs = additional_compilation_inputs,

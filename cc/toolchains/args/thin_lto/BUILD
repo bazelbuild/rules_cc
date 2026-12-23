@@ -17,6 +17,7 @@ cc_args(
         ":lto_index_actions",
         "//cc/toolchains/actions:c_compile",
         "//cc/toolchains/actions:cpp_compile",
+        "//cc/toolchains/actions:cpp20_module_compile",
         "//cc/toolchains/actions:link_actions",
     ],
     args = [
@@ -28,6 +29,7 @@ cc_args(
     name = "indexing_bitcode_file_flags",
     actions = [
         "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
     ],
     args = [
         "-Xclang",

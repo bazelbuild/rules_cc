@@ -645,7 +645,12 @@ def _impl(ctx):
         name = "fdo_optimize",
         flag_sets = [
             flag_set(
-                actions = [ACTION_NAMES.c_compile, ACTION_NAMES.cpp_compile],
+                actions = [
+                    ACTION_NAMES.c_compile,
+                    ACTION_NAMES.cpp_compile,
+                    ACTION_NAMES.cpp20_module_compile,
+                    ACTION_NAMES.cpp20_module_codegen,
+                ],
                 flag_groups = [
                     flag_group(
                         flags = [
@@ -762,6 +767,7 @@ def _impl(ctx):
                     ACTION_NAMES.c_compile,
                     ACTION_NAMES.cpp_compile,
                     ACTION_NAMES.cpp_module_codegen,
+                    ACTION_NAMES.cpp20_module_compile,
                     ACTION_NAMES.cpp20_module_codegen,
                     ACTION_NAMES.lto_backend,
                 ],
@@ -978,6 +984,8 @@ def _impl(ctx):
                 actions = [
                     ACTION_NAMES.c_compile,
                     ACTION_NAMES.cpp_compile,
+                    ACTION_NAMES.cpp20_module_compile,
+                    ACTION_NAMES.cpp20_module_codegen,
                 ] + all_link_actions + lto_index_actions,
                 flag_groups = [
                     flag_group(
@@ -1000,6 +1008,8 @@ def _impl(ctx):
                 actions = [
                     ACTION_NAMES.c_compile,
                     ACTION_NAMES.cpp_compile,
+                    ACTION_NAMES.cpp20_module_compile,
+                    ACTION_NAMES.cpp20_module_codegen,
                     ACTION_NAMES.lto_backend,
                 ] + all_link_actions + lto_index_actions,
                 flag_groups = [
@@ -1585,6 +1595,7 @@ def _impl(ctx):
                 actions = [
                     ACTION_NAMES.c_compile,
                     ACTION_NAMES.cpp_compile,
+                    ACTION_NAMES.cpp20_module_compile,
                 ] + all_link_actions + lto_index_actions,
                 flag_groups = [
                     flag_group(flags = ["-flto=thin"]),

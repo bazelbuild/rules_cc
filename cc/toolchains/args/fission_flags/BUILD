@@ -35,6 +35,7 @@ cc_args(
     name = "per_object_debug_info_flags",
     actions = [
         "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
         "//cc/toolchains/actions:cpp20_module_codegen",
     ],
     args = [

@@ -23,6 +23,7 @@ flag_sets {
   actions: "c++-module-codegen"
   actions: "c++-module-compile"
   actions: "c++20-module-codegen"
+  actions: "c++20-module-compile"
   actions: "c-compile"
   actions: "clif-match"
   actions: "linkstamp-compile"
