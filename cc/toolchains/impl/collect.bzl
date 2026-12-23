@@ -102,10 +102,12 @@ def collect_tools(ctx, targets, fail = fail):
         if ToolInfo in target:
             tools.append(target[ToolInfo])
         elif info.files_to_run != None and info.files_to_run.executable != None:
+            runfiles = collect_data(ctx, [target])
             tools.append(ToolInfo(
                 label = target.label,
                 exe = info.files_to_run.executable,
-                runfiles = collect_data(ctx, [target]),
+                runfiles = runfiles,
+                mandatory_files = runfiles.files,
                 execution_requirements = tuple(),
                 env = {},
                 allowlist_include_directories = depset(),
