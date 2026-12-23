@@ -37,5 +37,13 @@ flag_sets {
     flags: "-g"
   }
 }
+flag_sets {
+  actions: "c++20-module-compile"
+  flag_groups {
+    expand_if_available: "is_using_fission"
+    expand_if_not_available: "per_object_debug_info_file"
+    flags: "-g"
+  }
+}
 name: "per_object_debug_info"
 """

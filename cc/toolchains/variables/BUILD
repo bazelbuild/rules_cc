@@ -76,7 +76,11 @@ cc_variable(
 
 cc_variable(
     name = "fdo_prefetch_hints_path",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
+        "//cc/toolchains/actions:cpp20_module_codegen",
+    ],
     type = types.option(types.file),
 )
 
@@ -184,6 +188,7 @@ cc_variable(
     actions = [
         "//cc/toolchains/actions:link_actions",
         "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
     ],
     type = types.option(types.void),
 )

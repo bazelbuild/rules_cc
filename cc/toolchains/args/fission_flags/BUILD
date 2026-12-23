@@ -26,7 +26,10 @@ cc_args(
 
 cc_feature(
     name = "per_object_debug_info_feature",
-    args = [":per_object_debug_info_flags"],
+    args = [
+        ":per_object_debug_info_flags",
+        ":module_bitcode_debug_info",
+    ],
     overrides = "//cc/toolchains/features/legacy:per_object_debug_info",
     visibility = ["//:__subpackages__"],
 )
@@ -43,6 +46,16 @@ cc_args(
         "-g",
     ],
     requires_not_none = "//cc/toolchains/variables:per_object_debug_info_file",
+)
+
+# ThinLTO defers DWO emission to the backend. Preserve debug metadata in
+# the module bitcode even when the compilation mode doesn't already set -g.
+cc_args(
+    name = "module_bitcode_debug_info",
+    actions = ["//cc/toolchains/actions:cpp20_module_compile"],
+    args = ["-g"],
+    requires_none = "//cc/toolchains/variables:per_object_debug_info_file",
+    requires_not_none = "//cc/toolchains/variables:is_using_fission",
 )
 
 filegroup(

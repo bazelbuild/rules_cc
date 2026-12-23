@@ -86,6 +86,7 @@ util.helper_target(
         ("fdo_instrument_path", "-fprofile-generate"),
         ("cs_fdo_instrument_path", "-fcs-profile-generate"),
         ("fdo_profile_path", "-fprofile-use"),
+        ("fdo_prefetch_hints_path", "-prefetch-hints-file"),
     ]
 ]
 

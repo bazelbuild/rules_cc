@@ -270,6 +270,7 @@ TARGETS = [
     ":fdo_instrument_path",
     ":cs_fdo_instrument_path",
     ":fdo_profile_path",
+    ":fdo_prefetch_hints_path",
     ":propeller_compile_args",
     ":propeller_link_args",
     ":good_env_format",
@@ -477,7 +478,12 @@ def _good_env_format_optional_test(env, targets):
     )])
 
 def _cpp20_module_fdo_args_test(env, targets):
-    for target in [targets.fdo_instrument_path, targets.cs_fdo_instrument_path, targets.fdo_profile_path]:
+    for target in [
+        targets.fdo_instrument_path,
+        targets.cs_fdo_instrument_path,
+        targets.fdo_profile_path,
+        targets.fdo_prefetch_hints_path,
+    ]:
         flag_sets = convert_args(target[ArgsInfo]).flag_sets
         env.expect.that_collection(flag_sets[0].actions).contains_exactly([
             "c++20-module-compile",
