@@ -2400,6 +2400,33 @@ EOF
   expect_log "17 disk cache hit"
 }
 
+function test_cpp20_modules_actions_run_on_cc_toolchain_exec_platform() {
+  setup_cc_toolchain_on_second_exec_platform \
+    '"c++-module-deps-scanning", "c++20-module-codegen", "c++20-module-compile"' \
+    '"cpp_modules"'
+  mkdir -p modules
+  cat > modules/BUILD <<'EOF'
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "modules",
+    module_interfaces = ["foo.cppm"],
+)
+EOF
+  echo "export module foo;" > modules/foo.cppm
+  local -r flags=(
+    --experimental_cpp_modules
+    --extra_execution_platforms=//exec:a,//exec:b
+    --extra_toolchains=//exec:toolchain
+  )
+
+  # The default exec group would pick //exec:a, but the tools of these actions
+  # come from the C++ toolchain, which only runs on //exec:b.
+  expect_execution_platform CppCompile //modules //exec:b "${flags[@]}"
+  expect_execution_platform CppAggregateDdi //modules //exec:b "${flags[@]}"
+  expect_execution_platform CppGenModmap //modules //exec:b "${flags[@]}"
+}
+
 function test_cpp20_modules_with_gcc() {
   type -P gcc || return 0
   # GCC supports C++20 modules with -fdeps-format=p1689r5 since version 14
