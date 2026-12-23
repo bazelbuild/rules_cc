@@ -4,6 +4,38 @@ set -euo pipefail
 source "$(rlocation rules_cc/tests/test_utils.sh)"
 source "$(rlocation rules_cc/tests/unittest.bash)"
 
+function test_cc_shared_library_with_thin_lto_on_second_exec_platform() {
+  setup_cc_toolchain_on_second_exec_platform "" \
+    '"supports_dynamic_linker", "supports_pic", "supports_start_end_lib", "thin_lto"'
+  mkdir -p thin_lto
+  cat > thin_lto/BUILD <<'EOF'
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
+
+cc_library(
+    name = "lib",
+    srcs = ["lib.cc"],
+)
+
+cc_shared_library(
+    name = "shared",
+    deps = [":lib"],
+)
+EOF
+  echo "int f() { return 0; }" > thin_lto/lib.cc
+  local -r flags=(
+    --extra_execution_platforms=//exec:a,//exec:b
+    --extra_toolchains=//exec:toolchain
+    --features=thin_lto
+  )
+
+  # cc_library and cc_shared_library both create the shareable LTO backend
+  # action for the non-LTO object of lib.cc in a dynamic library. The two
+  # actions are only identical if both rules place it on the same execution
+  # platform.
+  expect_execution_platform CppLink //thin_lto:shared //exec:b "${flags[@]}"
+}
+
 function test_linker_param_files_with_spaces() {
   cat > BUILD <<'EOF'
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
