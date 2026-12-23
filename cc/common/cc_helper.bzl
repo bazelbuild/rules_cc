@@ -1225,12 +1225,15 @@ def _create_cc_instrumented_files_info(ctx, cc_config, cc_toolchain, feature_con
     )
     return info
 
-_RUNFILES_LIBRARY_TARGET = Label("@rules_cc//cc/runfiles")
-_LEGACY_RUNFILES_LIBRARY_TARGET = Label("@bazel_tools//tools/cpp/runfiles")
+_RUNFILES_LIBRARY_TARGETS = [
+    Label("@rules_cc//cc/runfiles"),
+    Label("@rules_cc//cc/runfiles:runfiles_c"),
+    Label("@bazel_tools//tools/cpp/runfiles"),
+]
 
 def _get_local_defines_for_runfiles_lookup(ctx, all_deps):
     for dep in all_deps:
-        if dep.label == _RUNFILES_LIBRARY_TARGET or dep.label == _LEGACY_RUNFILES_LIBRARY_TARGET:
+        if dep.label in _RUNFILES_LIBRARY_TARGETS:
             return ["BAZEL_CURRENT_REPOSITORY=\"{}\"".format(ctx.label.repo_name)]
     return []
 

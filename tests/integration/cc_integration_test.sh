@@ -1640,7 +1640,7 @@ cc_binary(
   srcs = ["binary.cpp"],
   deps = [
     ":library",
-    "@bazel_tools//tools/cpp/runfiles",
+    "@rules_cc//cc/runfiles:runfiles_c",
   ],
 )
 
@@ -1696,7 +1696,7 @@ cc_binary(
   srcs = ["binary.cpp"],
   deps = [
     "@//pkg:library",
-    "@bazel_tools//tools/cpp/runfiles",
+    "@rules_cc//cc/runfiles:runfiles_c",
   ],
 )
 

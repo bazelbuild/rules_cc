@@ -6,6 +6,7 @@ cc_library(
     name = "runfiles",
     srcs = ["runfiles.cc"],
     hdrs = ["runfiles.h"],
+    implementation_deps = [":runfiles_c"],
     include_prefix = "rules_cc/cc/runfiles",
     strip_include_prefix = ".",
     # The library has no global state, so it is safe to link it into several
@@ -14,9 +15,21 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_library(
+    name = "runfiles_c",
+    srcs = ["runfiles_c.c"],
+    hdrs = ["runfiles_c.h"],
+    include_prefix = "rules_cc/cc/runfiles",
+    strip_include_prefix = ".",
+    # Like `:runfiles`, which links this in, the library has no global state.
+    tags = ["LINKABLE_MORE_THAN_ONCE"],
+    visibility = ["//visibility:public"],
+)
+
 filegroup(
     name = "srcs",
     srcs = glob([
+        "*.c",
         "*.cc",
         "*.h",
     ]) + [
