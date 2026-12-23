@@ -46,6 +46,16 @@ def _cc_library_impl(ctx):
 
     cc_helper.check_cpp_modules(ctx, feature_configuration)
 
+    # Linking runs in its own exec group, with the C++ toolchain that exec group resolved.
+    link_cc_toolchain, link_feature_configuration, link_exec_group = cc_helper.exec_group_cc_toolchain(
+        ctx,
+        "cpp_link",
+        cc_toolchain,
+        feature_configuration,
+        features,
+        ctx.disabled_features,
+    )
+
     precompiled_files = cc_helper.build_precompiled_files(ctx = ctx)
 
     semantics.validate_attributes(ctx)
@@ -95,7 +105,7 @@ def _cc_library_impl(ctx):
         compilation_outputs = [precompiled_objects, srcs_compilation_outputs],
     )
 
-    supports_dynamic_linker = feature_configuration.is_enabled(feature_names.SUPPORTS_DYNAMIC_LINKER)
+    supports_dynamic_linker = link_feature_configuration.is_enabled(feature_names.SUPPORTS_DYNAMIC_LINKER)
 
     create_dynamic_library = (not ctx.attr.linkstatic and
                               supports_dynamic_linker and
@@ -162,8 +172,8 @@ def _cc_library_impl(ctx):
             actions = ctx.actions,
             name = ctx.label.name,
             compilation_outputs = compilation_outputs,
-            cc_toolchain = cc_toolchain,
-            feature_configuration = feature_configuration,
+            cc_toolchain = link_cc_toolchain,
+            feature_configuration = link_feature_configuration,
             additional_inputs = additional_inputs,
             linking_contexts = linking_contexts,
             user_link_flags = cc_helper.linkopts(ctx, additional_make_variable_substitutions, cc_toolchain),
@@ -171,6 +181,7 @@ def _cc_library_impl(ctx):
             disallow_dynamic_library = not create_dynamic_library,
             linked_dll_name_suffix = dll_name_suffix,
             variables_extension = link_variables,
+            exec_group = link_exec_group,
         )
     else:
         linking_outputs = struct(library_to_link = None)

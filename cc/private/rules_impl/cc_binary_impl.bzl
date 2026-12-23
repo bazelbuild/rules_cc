@@ -294,7 +294,8 @@ def _create_transitive_linking_actions(
         additional_make_variable_substitutions,
         link_variables,
         additional_outputs,
-        stamp):
+        stamp,
+        exec_group):
     cc_compilation_outputs_with_only_objects = cc_common.create_compilation_outputs(objects = None, pic_objects = None)
     deps_cc_info = CcInfo(linking_context = deps_cc_linking_context)
     libraries_for_current_cc_linking_context = []
@@ -388,6 +389,7 @@ def _create_transitive_linking_actions(
         never_link = True,
         variables_extension = link_variables,
         additional_outputs = additional_outputs,
+        exec_group = exec_group,
     )
     cc_launcher_info = _CcLauncherInfo(cc_info = cc_info_without_extra_link_time_libraries, compilation_outputs = cc_compilation_outputs_with_only_objects)
     return (cc_linking_outputs, cc_launcher_info, cc_linking_context)
@@ -489,6 +491,24 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
 
     cc_helper.check_cpp_modules(ctx, feature_configuration)
 
+    # Linking and dwp packaging run in their own exec groups, with the C++ toolchains those resolved.
+    link_cc_toolchain, link_feature_configuration, link_exec_group = cc_helper.exec_group_cc_toolchain(
+        ctx,
+        "cpp_link",
+        cc_toolchain,
+        feature_configuration,
+        features,
+        disabled_features,
+    )
+    dwp_cc_toolchain, dwp_feature_configuration, dwp_exec_group = cc_helper.exec_group_cc_toolchain(
+        ctx,
+        "cpp_dwp",
+        cc_toolchain,
+        feature_configuration,
+        features,
+        disabled_features,
+    )
+
     all_deps = ctx.attr.deps + cc_helper.get_cc_runtimes(ctx, _is_link_shared(ctx))
     compilation_context_deps = [dep[CcInfo].compilation_context for dep in all_deps if CcInfo in dep]
 
@@ -547,14 +567,15 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
     if link_compile_output_separately and not cc_helper.is_compilation_outputs_empty(cc_compilation_outputs):
         (_, cc_linking_outputs) = cc_common.create_linking_context_from_compilation_outputs(
             actions = ctx.actions,
-            feature_configuration = feature_configuration,
-            cc_toolchain = cc_toolchain,
+            feature_configuration = link_feature_configuration,
+            cc_toolchain = link_cc_toolchain,
             compilation_outputs = cc_compilation_outputs,
             name = ctx.label.name,
             linking_contexts = cc_helper.get_linking_contexts_from_deps(all_deps),
             stamp = cc_helper.is_stamping_enabled(ctx),
             alwayslink = True,
             disallow_dynamic_library = is_windows_enabled,
+            exec_group = link_exec_group,
         )
 
     is_static_mode = linking_mode != linker_mode.LINKING_DYNAMIC
@@ -593,14 +614,14 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
     # On Windows, if GENERATE_PDB_FILE feature is enabled
     # then a pdb file will be built along with the executable.
     pdb_file = None
-    if feature_configuration.is_enabled(feature_names.GENERATE_PDB_FILE):
+    if link_feature_configuration.is_enabled(feature_names.GENERATE_PDB_FILE):
         pdb_file = ctx.actions.declare_file(_strip_extension(binary) + ".pdb", sibling = binary)
         additional_linker_outputs.append(pdb_file)
 
     # On macOS, if cpp_config.apple_generate_dsym is enabled
     # then a .dSYM file will be built along with the executable.
     dsym_file = None
-    if feature_configuration.is_enabled(feature_names.GENERATE_DSYM_FILE):
+    if link_feature_configuration.is_enabled(feature_names.GENERATE_DSYM_FILE):
         dsym_file = ctx.actions.declare_directory(
             "{name}.dSYM".format(
                 name = target_name,
@@ -611,7 +632,7 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
         additional_linker_outputs.append(dsym_file)
 
     linkmap = None
-    if feature_configuration.is_enabled(feature_names.GENERATE_LINKMAP):
+    if link_feature_configuration.is_enabled(feature_names.GENERATE_LINKMAP):
         linkmap = ctx.actions.declare_file(binary.basename + ".map", sibling = binary)
         additional_linker_outputs.append(linkmap)
 
@@ -637,8 +658,8 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
 
     cc_linking_outputs_binary, cc_launcher_info, deps_cc_linking_context = _create_transitive_linking_actions(
         ctx,
-        cc_toolchain,
-        feature_configuration,
+        link_cc_toolchain,
+        link_feature_configuration,
         precompiled_files,
         cc_compilation_outputs,
         additional_linker_inputs,
@@ -654,6 +675,7 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
         link_variables,
         additional_linker_outputs,
         stamp = link_stamp,
+        exec_group = link_exec_group,
     )
 
     if use_postmark:
@@ -676,8 +698,8 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
     for library in precompiled_files[6]:  #shared_libraries
         library_to_link = cc_common.create_library_to_link(
             actions = ctx.actions,
-            feature_configuration = feature_configuration,
-            cc_toolchain = cc_toolchain,
+            feature_configuration = link_feature_configuration,
+            cc_toolchain = link_cc_toolchain,
             dynamic_library = library,
             #dynamic_library_symlink_path = library.short_path,
         )
@@ -691,15 +713,15 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
     dwp_file = ctx.outputs.dwp_file
     dwo_files = create_debug_packager_actions(
         ctx,
-        cc_toolchain,
+        dwp_cc_toolchain,
         dwp_file,
-        feature_configuration = feature_configuration,
+        feature_configuration = dwp_feature_configuration,
         cc_compilation_outputs = cc_compilation_outputs,
         cc_debug_context = cc_helper.merge_cc_debug_contexts(cc_compilation_outputs, _get_providers(ctx)),
         linking_mode = linking_mode,
         use_pic = use_pic,
         lto_artifacts = cc_linking_outputs_binary.all_lto_artifacts(),
-        dwp_exec_group = "cpp_dwp",
+        dwp_exec_group = dwp_exec_group,
     )
     explicit_dwp_file = dwp_file
     materialize_dwo_files = False
@@ -715,7 +737,7 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
     # If the binary is linked dynamically and COPY_DYNAMIC_LIBRARIES_TO_BINARY is enabled, collect
     # all the dynamic libraries we need at runtime. Then copy these libraries next to the binary.
     copied_runtime_dynamic_libraries = None
-    if feature_configuration.is_enabled(feature_names.COPY_DYNAMIC_LIBRARIES_TO_BINARY):
+    if link_feature_configuration.is_enabled(feature_names.COPY_DYNAMIC_LIBRARIES_TO_BINARY):
         linker_inputs = deps_cc_linking_context.linker_inputs.to_list()
         dep_libraries = []
         for linker_input in linker_inputs:
@@ -730,15 +752,15 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
 
     files_to_build = depset(files_to_build_list)
     transitive_artifacts_list = [files_to_build, runtime_libraries_extra]
-    if feature_configuration.is_enabled(feature_names.COPY_DYNAMIC_LIBRARIES_TO_BINARY):
+    if link_feature_configuration.is_enabled(feature_names.COPY_DYNAMIC_LIBRARIES_TO_BINARY):
         transitive_artifacts_list.append(copied_runtime_dynamic_libraries)
     transitive_artifacts = depset(transitive = transitive_artifacts_list)
 
     runtime_objects_for_coverage = [binary]
     runfiles, new_runtime_objects_for_coverage = _collect_runfiles(
         ctx,
-        feature_configuration,
-        cc_toolchain,
+        link_feature_configuration,
+        link_cc_toolchain,
         deps_cc_linking_context,
         libraries,
         cc_linking_outputs,

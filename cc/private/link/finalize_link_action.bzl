@@ -14,6 +14,7 @@
 """Common functions that create C++ link and LTO indexing action."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
+load("//cc/common:cc_helper_internal.bzl", "check_bazel_runs_actions_with_cc_toolchain")
 load("//cc/common:feature_names.bzl", "feature_names")
 load("//cc/common:semantics.bzl", "semantics")
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
@@ -58,7 +59,8 @@ def finalize_link_action(
         # LTO:
         lto_mapping,
         allow_lto_indexing,
-        command_line_param_file_name = None):
+        command_line_param_file_name = None,
+        exec_group = None):
     """Creates C++ linking or LTO indexing, and linkstamp compile actions.
 
     Runs all the libraries through `libraries_to_link_collector`.
@@ -98,6 +100,8 @@ def finalize_link_action(
         lto_mapping: (dict[File, File]) Map from bitcode files to object files. Used to replace all linker inputs.
         allow_lto_indexing: (bool) Was LTO indexing done.
         command_line_param_file_name: (None|str) Name of the parameter file for linker arguments.
+        exec_group: (None|str) The exec group to run the actions in. If None, the link action runs
+            in the `cpp_link` exec group if the rule declares one.
 
     Returns:
       None
@@ -254,6 +258,13 @@ def finalize_link_action(
     inputs = depset(transitive = [expanded_linker_artifacts, non_code_inputs, dependency_inputs])
 
     if linkstamp_map:
+        check_bazel_runs_actions_with_cc_toolchain(
+            _cc_internal.actions2ctx_cheat(actions),
+            exec_group,
+            cc_toolchain,
+            "Linkstamp compile actions",
+        )
+
         # A different value from use_pic
         needs_pic = (cc_toolchain._cpp_configuration.force_pic() or
                      (is_dynamic_library(link_type) and feature_configuration.is_enabled(feature_names.SUPPORTS_PIC)))
@@ -299,6 +310,7 @@ def finalize_link_action(
         link_type,
         interface_output,
         command_line_param_file_name,
+        exec_group,
     )
 
 def _create_action(
@@ -314,7 +326,8 @@ def _create_action(
         progress_message,
         link_type,
         interface_output,
-        command_line_param_file_name):
+        command_line_param_file_name,
+        exec_group):
     """
     Creates C++ linking or LTO indexing action.
 
@@ -332,6 +345,7 @@ def _create_action(
       link_type: (LINK_TARGET_TYPE) link type, used to determine parameter file type
       interface_output: (File) Interface output file, if any.
       command_line_param_file_name: (None|str) Name of the parameter file for linker arguments.
+      exec_group: (None|str) The exec group to run the action in.
     """
 
     parameter_file_type = None
@@ -389,15 +403,15 @@ def _create_action(
         # New toolchains should use the sanitize_pwd feature instead.
         # This is mostly solved with -fdebug-prefix-map, and similar flags now.
         env = env | {"PWD": "/proc/self/cwd"}
-    exec_group = None
     toolchain = None
 
-    if "cpp_link" in _cc_internal.actions2ctx_cheat(actions).exec_groups:
-        # TODO(b/338618120): ^ remove cheat, no idea how though, maybe always use cpp_link exec group?
-        exec_group = "cpp_link"
-    elif semantics.toolchain in _cc_internal.actions2ctx_cheat(actions).toolchains:
-        # TODO(b/338618120): ^ remove cheat, needs depot cleanup, always use a toolchain
-        toolchain = semantics.toolchain
+    if not exec_group:
+        if "cpp_link" in _cc_internal.actions2ctx_cheat(actions).exec_groups:
+            # TODO(b/338618120): ^ remove cheat, no idea how though, maybe always use cpp_link exec group?
+            exec_group = "cpp_link"
+        elif semantics.toolchain in _cc_internal.actions2ctx_cheat(actions).toolchains:
+            # TODO(b/338618120): ^ remove cheat, needs depot cleanup, always use a toolchain
+            toolchain = semantics.toolchain
 
     execution_info = semantics.get_cc_link_memlimit(
         cc_toolchain._cpp_configuration.compilation_mode(),
