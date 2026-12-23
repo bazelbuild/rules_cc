@@ -129,4 +129,5 @@ cc_toolchain_config(
     coverage_link_flags = [%{coverage_link_flags}],
     supports_start_end_lib = %{supports_start_end_lib},
     extra_flags_per_feature = %{extra_flags_per_feature},
+    extra_known_features = ["@rules_cc//cc/toolchains/args/std:all_std_features"],
 )
