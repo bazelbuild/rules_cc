@@ -297,6 +297,7 @@ filegroup(
         # "//cc/google:srcs",  # copybara-comment-this-out-please
         "//cc/private:srcs",
         "@bazel_skylib//:test_deps",
+        "@com_google_protobuf//bazel/private:for_bazel_tests",
     ],
     visibility = ["//visibility:public"],
 )

@@ -146,6 +146,47 @@ tasks:
     coverage_flags: *windows_coverage_flags
     coverage_targets: *coverage_targets
 
+# Bazel 7
+  ubuntu_bazel_7:
+    name: Ubuntu (Bazel 7)
+    bazel: 7.x
+    platform: ubuntu2404
+    build_targets: *build_targets_bazel_less_than_9
+    test_targets: *test_targets_bazel_less_than_9
+    coverage_flags: *common_coverage_flags
+    coverage_targets: *coverage_targets_bazel_less_than_9
+  macos_intel_bazel_7:
+    name: MacOS Intel (Bazel 7)
+    bazel: 7.x
+    platform: macos
+    build_flags:
+      - "--experimental_cc_static_library"
+    build_targets: *build_targets_bazel_less_than_9
+    test_targets: *test_targets_bazel_less_than_9
+    test_flags: *macos_test_flags
+    coverage_flags: *common_coverage_flags
+    coverage_targets: *coverage_targets_bazel_less_than_9
+  macos_bazel_7:
+    name: MacOS (Bazel 7)
+    bazel: 7.x
+    platform: macos_arm64
+    build_flags:
+      - "--experimental_cc_static_library"
+    build_targets: *build_targets_bazel_less_than_9
+    test_targets: *test_targets_bazel_less_than_9
+    test_flags: *macos_test_flags
+    coverage_flags: *common_coverage_flags
+    coverage_targets: *coverage_targets_bazel_less_than_9
+  windows_bazel_7:
+    name: Windows (Bazel 7)
+    bazel: 7.x
+    platform: windows
+    build_flags:
+      - "--experimental_cc_static_library"
+    build_targets: *build_targets_bazel_less_than_9
+    test_targets: *test_targets_bazel_less_than_9
+    test_flags: *windows_test_flags
+
 # Bazel 8
   ubuntu_bazel_8:
     name: Ubuntu (Bazel 8)
@@ -285,6 +326,14 @@ tasks:
       - "--ignore_dev_dependency"
 
   # Rules-based toolchains
+  ubuntu_rule_based_toolchains_bazel_7:
+    name: Ubuntu rule-based toolchains (Bazel 7)
+    bazel: 7.x
+    platform: ubuntu2404
+    <<: *rule_based_toolchain_config
+    test_targets:
+      - "//..."
+
   ubuntu_rule_based_toolchains_bazel_8:
     name: Ubuntu rule-based toolchains (Bazel 8)
     bazel: 8.x
@@ -300,6 +349,12 @@ tasks:
     <<: *rule_based_toolchain_config
     test_targets:
       - "//..."
+
+  macos_rule_based_toolchains_bazel_7:
+    name: macOS rule-based toolchains (Bazel 7)
+    bazel: 7.x
+    platform: macos
+    <<: *rule_based_toolchain_config
 
   macos_rule_based_toolchains_bazel_8:
     name: macOS rule-based toolchains (Bazel 8)

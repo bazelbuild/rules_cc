@@ -24,22 +24,22 @@ CcSharedLibraryHintInfo = provider(
     This provider should be used by rules that provide C++ linker inputs and
     want to guide what the cc_shared_library uses. The reason for this may be
     for example because the rule is not providing a standard provider like
-    CcInfo or CcSharedLibraryPropagateInfo or because the rule does not want certain attributes
+    CcInfo or ProtoInfo or because the rule does not want certain attributes
     to be used for linking into shared libraries. It may also be needed if the
     rule is using non-standard linker_input.owner names.
 
     Propagation of the cc_shared_library aspect will always happen via all
-    attributes that provide either CcInfo, CcSharedLibraryPropagateInfo or
+    attributes that provide either CcInfo, ProtoInfo or
     CcSharedLibraryHintInfo, the hints control whether the result of that
     propagation actually gets used.
     """,
     fields = {
         "attributes": ("[String] - If not set, the aspect will use the result of every " +
-                       "dependency that provides CcInfo, CcSharedLibraryPropagateInfo or CcSharedLibraryHintInfo. " +
+                       "dependency that provides CcInfo, ProtoInfo or CcSharedLibraryHintInfo. " +
                        "If empty list, the aspect will not use the result of any dependency. If " +
                        "the list contains a list of attribute names, the aspect will only use the " +
                        "dependencies corresponding to those attributes as long as they provide CcInfo, " +
-                       "CcSharedLibraryPropagateInfo or CcSharedLibraryHintInfo"),
+                       "ProtoInfo or CcSharedLibraryHintInfo"),
         "owners": ("[Label] - cc_shared_library will know which linker_inputs to link based on the owners " +
                    "field of each linker_input. Most rules will simply use the ctx.label but certain " +
                    "APIs like cc_common.create_linker_input(owner=) accept any label. " +
