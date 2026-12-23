@@ -782,8 +782,14 @@ def create_cc_compilation_context_with_cpp20_modules(
         _header_info = cc_compilation_context._header_info,
         _module_files = depset(cpp_module_files, transitive = [cc_compilation_context._module_files]),
         _pic_module_files = depset(pic_cpp_module_files, transitive = [cc_compilation_context._pic_module_files]),
-        _modules_info_files = depset([cpp_modules_info_file], transitive = [cc_compilation_context._modules_info_files]),
-        _pic_modules_info_files = depset([pic_cpp_modules_info_file], transitive = [cc_compilation_context._pic_modules_info_files]),
+        _modules_info_files = depset(
+            [cpp_modules_info_file] if cpp_modules_info_file != None else [],
+            transitive = [cc_compilation_context._modules_info_files],
+        ),
+        _pic_modules_info_files = depset(
+            [pic_cpp_modules_info_file] if pic_cpp_modules_info_file != None else [],
+            transitive = [cc_compilation_context._pic_modules_info_files],
+        ),
     )
 
 def merge_cc_infos(*, direct_cc_infos = [], cc_infos = []):

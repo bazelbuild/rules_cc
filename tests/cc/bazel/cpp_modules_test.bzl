@@ -253,6 +253,52 @@ def _test_same_module_interfaces_twice_impl(env, target):
         matching.contains(expected_error),
     )
 
+def _test_cpp_modules_mismatched_pic_features(name, **kwargs):
+    util.empty_file(name + "/lib.cppm")
+    util.empty_file(name + "/main.cc")
+    util.helper_target(
+        cc_library,
+        name = name + "_lib",
+        srcs = [name + "/lib.cppm"],
+        features = [
+            "cpp_modules",
+            "prefer_pic_for_opt_binaries",
+        ],
+    )
+    util.helper_target(
+        cc_test,
+        name = name + "_test",
+        srcs = [name + "/main.cc"],
+        features = ["cpp_modules"],
+        deps = [name + "_lib"],
+    )
+    cc_analysis_test(
+        name = name,
+        target = name + "_test",
+        impl = _test_cpp_modules_mismatched_pic_features_impl,
+        test_features = [
+            "cpp_modules",
+            "supports_pic",
+        ],
+        with_features = [
+            "cpp_modules",
+            "supports_pic",
+            "prefer_pic_for_opt_binaries",
+        ],
+        with_action_configs = [
+            ACTION_NAMES.cpp_module_deps_scanning,
+            ACTION_NAMES.cpp20_module_compile,
+        ],
+        config_settings = {
+            "//command_line_option:compilation_mode": "opt",
+            "//command_line_option:experimental_cpp_modules": True,
+        },
+        **kwargs
+    )
+
+def _test_cpp_modules_mismatched_pic_features_impl(env, target):
+    env.expect.that_target(target).action_named("CppCompile")
+
 def cpp_modules_tests(name, **kwargs):
     tests = []
     if bazel_features.cc.cc_common_is_in_rules_cc:
@@ -266,6 +312,7 @@ def cpp_modules_tests(name, **kwargs):
             _test_same_module_interfaces_file_in_cc_library_twice,
             _test_same_module_interfaces_file_in_cc_binary_twice,
             _test_same_module_interfaces_file_in_cc_test_twice,
+            _test_cpp_modules_mismatched_pic_features,
         ])
 
     test_suite(
