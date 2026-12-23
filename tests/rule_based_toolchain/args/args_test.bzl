@@ -267,6 +267,10 @@ TARGETS = [
     ":with_make_vars",
     ":with_make_vars_env",
     ":iterate_over_optional",
+    ":fdo_instrument_path",
+    ":cs_fdo_instrument_path",
+    ":fdo_profile_path",
+    ":fdo_prefetch_hints_path",
     ":propeller_compile_args",
     ":propeller_link_args",
     ":good_env_format",
@@ -473,6 +477,20 @@ def _good_env_format_optional_test(env, targets):
         )],
     )])
 
+def _cpp20_module_fdo_args_test(env, targets):
+    for target in [
+        targets.fdo_instrument_path,
+        targets.cs_fdo_instrument_path,
+        targets.fdo_profile_path,
+        targets.fdo_prefetch_hints_path,
+    ]:
+        flag_sets = convert_args(target[ArgsInfo]).flag_sets
+        env.expect.that_collection(flag_sets[0].actions).contains_exactly([
+            "c++20-module-compile",
+            "c++20-module-codegen",
+        ])
+        env.expect.that_str(flag_sets[0].flag_groups[0].expand_if_available).equals(target.label.name)
+
 def _propeller_profile_args_test(env, targets):
     compile_args = env.expect.that_value(
         convert_args(targets.propeller_compile_args[ArgsInfo]),
@@ -515,6 +533,7 @@ TESTS = {
     ),
     "good_env_format_test": _good_env_format_test,
     "good_env_format_optional_test": _good_env_format_optional_test,
+    "cpp20_module_fdo_args_test": _cpp20_module_fdo_args_test,
     "propeller_profile_args_test": _propeller_profile_args_test,
     "with_make_vars_test": _with_make_vars_test,
     "with_make_vars_env_test": _with_make_vars_env_test,

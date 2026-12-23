@@ -141,6 +141,27 @@ def _test_cpp_modules_module_interface_and_source_in_srcs_impl(env, target):
                     compiled_srcs[input.basename] = True
     env.expect.that_collection(compiled_srcs.keys()).contains_exactly(["bar.cc", "foo.cppm"])
 
+def _test_cpp_modules_module_interface_thin_lto(name, **kwargs):
+    _setup_with_features_target(name, cc_library, "_lib")
+    cc_analysis_test(
+        name = name,
+        target = name + "_lib",
+        impl = _test_cpp_modules_module_interface_thin_lto_impl,
+        test_features = ["cpp_modules", "thin_lto", "supports_start_end_lib"],
+        with_action_configs = [
+            ACTION_NAMES.cpp_module_deps_scanning,
+            ACTION_NAMES.cpp20_module_compile,
+        ],
+        config_settings = {
+            "//command_line_option:experimental_cpp_modules": True,
+        },
+        **kwargs
+    )
+
+def _test_cpp_modules_module_interface_thin_lto_impl(env, target):
+    compile_action = env.expect.that_target(target).action_named("CppCompile")
+    compile_action.outputs().contains_predicate(matching.file_basename_equals("foo.indexing.o"))
+
 def _test_cpp_modules_module_interface_is_instrumented(name, **kwargs):
     util.helper_target(
         cc_library,
@@ -261,6 +282,7 @@ def cpp_modules_tests(name, **kwargs):
             _test_cpp_modules_cc_binary_configuration_with_features,
             _test_cpp_modules_cc_test_configuration_with_features,
             _test_cpp_modules_module_interface_and_source_in_srcs,
+            _test_cpp_modules_module_interface_thin_lto,
             _test_cpp_modules_module_interface_is_instrumented,
             _test_cpp_modules_cc_library_with_parse_headers,
             _test_same_module_interfaces_file_in_cc_library_twice,

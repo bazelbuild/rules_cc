@@ -70,6 +70,26 @@ util.helper_target(
     requires_not_none = "//cc/toolchains/variables:user_compile_flags",
 )
 
+[
+    util.helper_target(
+        cc_args,
+        name = variable,
+        actions = [
+            "//cc/toolchains/actions:cpp20_module_compile",
+            "//cc/toolchains/actions:cpp20_module_codegen",
+        ],
+        args = [flag + "={path}"],
+        format = {"path": "//cc/toolchains/variables:" + variable},
+        requires_not_none = "//cc/toolchains/variables:" + variable,
+    )
+    for variable, flag in [
+        ("fdo_instrument_path", "-fprofile-generate"),
+        ("cs_fdo_instrument_path", "-fcs-profile-generate"),
+        ("fdo_profile_path", "-fprofile-use"),
+        ("fdo_prefetch_hints_path", "-prefetch-hints-file"),
+    ]
+]
+
 util.helper_target(
     cc_args,
     name = "propeller_compile_args",

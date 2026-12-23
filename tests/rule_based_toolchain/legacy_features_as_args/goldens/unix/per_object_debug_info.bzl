@@ -23,6 +23,7 @@ flag_sets {
   actions: "c++-module-codegen"
   actions: "c++-module-compile"
   actions: "c++20-module-codegen"
+  actions: "c++20-module-compile"
   actions: "c-compile"
   actions: "clif-match"
   actions: "linkstamp-compile"
@@ -33,6 +34,14 @@ flag_sets {
   flag_groups {
     expand_if_available: "per_object_debug_info_file"
     flags: "-gsplit-dwarf"
+    flags: "-g"
+  }
+}
+flag_sets {
+  actions: "c++20-module-compile"
+  flag_groups {
+    expand_if_available: "is_using_fission"
+    expand_if_not_available: "per_object_debug_info_file"
     flags: "-g"
   }
 }

@@ -23,6 +23,8 @@ cc_variable(
     actions = [
         "//cc/toolchains/actions:link_actions",
         "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
+        "//cc/toolchains/actions:cpp20_module_codegen",
     ],
     type = types.option(types.directory),
 )
@@ -66,13 +68,19 @@ cc_variable(
     actions = [
         "//cc/toolchains/actions:link_actions",
         "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
+        "//cc/toolchains/actions:cpp20_module_codegen",
     ],
     type = types.option(types.directory),
 )
 
 cc_variable(
     name = "fdo_prefetch_hints_path",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
+        "//cc/toolchains/actions:cpp20_module_codegen",
+    ],
     type = types.option(types.file),
 )
 
@@ -90,7 +98,11 @@ cc_variable(
 
 cc_variable(
     name = "fdo_profile_path",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
+        "//cc/toolchains/actions:cpp20_module_codegen",
+    ],
     type = types.option(types.file),
 )
 
@@ -176,6 +188,7 @@ cc_variable(
     actions = [
         "//cc/toolchains/actions:link_actions",
         "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
     ],
     type = types.option(types.void),
 )
@@ -320,7 +333,10 @@ cc_variable(
 
 cc_variable(
     name = "lto_indexing_bitcode_file",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
+    ],
     type = types.option(types.file),
 )
 
@@ -472,6 +488,7 @@ cc_variable(
     name = "per_object_debug_info_file",
     actions = [
         "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
         "//cc/toolchains/actions:cpp20_module_codegen",
     ],
     type = types.option(types.file),

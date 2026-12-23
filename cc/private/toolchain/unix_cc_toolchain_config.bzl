@@ -215,6 +215,13 @@ codegen_compile_actions = [
     ACTION_NAMES.lto_backend,
 ]
 
+fdo_compile_actions = [
+    ACTION_NAMES.c_compile,
+    ACTION_NAMES.cpp_compile,
+    ACTION_NAMES.cpp20_module_compile,
+    ACTION_NAMES.cpp20_module_codegen,
+]
+
 all_link_actions = [
     ACTION_NAMES.cpp_link_executable,
     ACTION_NAMES.cpp_link_dynamic_library,
@@ -645,7 +652,7 @@ def _impl(ctx):
         name = "fdo_optimize",
         flag_sets = [
             flag_set(
-                actions = [ACTION_NAMES.c_compile, ACTION_NAMES.cpp_compile],
+                actions = fdo_compile_actions,
                 flag_groups = [
                     flag_group(
                         flags = [
@@ -762,6 +769,7 @@ def _impl(ctx):
                     ACTION_NAMES.c_compile,
                     ACTION_NAMES.cpp_compile,
                     ACTION_NAMES.cpp_module_codegen,
+                    ACTION_NAMES.cpp20_module_compile,
                     ACTION_NAMES.cpp20_module_codegen,
                     ACTION_NAMES.lto_backend,
                 ],
@@ -769,6 +777,18 @@ def _impl(ctx):
                     flag_group(
                         flags = ["-gsplit-dwarf", "-g"],
                         expand_if_available = "per_object_debug_info_file",
+                    ),
+                ],
+            ),
+            # With ThinLTO the backend writes the DWO, but the module
+            # compile still needs to put debug metadata in the bitcode.
+            flag_set(
+                actions = [ACTION_NAMES.cpp20_module_compile],
+                flag_groups = [
+                    flag_group(
+                        flags = ["-g"],
+                        expand_if_available = "is_using_fission",
+                        expand_if_not_available = "per_object_debug_info_file",
                     ),
                 ],
             ),
@@ -826,7 +846,7 @@ def _impl(ctx):
         name = "autofdo",
         flag_sets = [
             flag_set(
-                actions = [ACTION_NAMES.c_compile, ACTION_NAMES.cpp_compile],
+                actions = fdo_compile_actions,
                 flag_groups = [
                     flag_group(
                         flags = [
@@ -975,10 +995,7 @@ def _impl(ctx):
         name = "fdo_instrument",
         flag_sets = [
             flag_set(
-                actions = [
-                    ACTION_NAMES.c_compile,
-                    ACTION_NAMES.cpp_compile,
-                ] + all_link_actions + lto_index_actions,
+                actions = fdo_compile_actions + all_link_actions + lto_index_actions,
                 flag_groups = [
                     flag_group(
                         flags = [
@@ -997,11 +1014,7 @@ def _impl(ctx):
         name = "cs_fdo_instrument",
         flag_sets = [
             flag_set(
-                actions = [
-                    ACTION_NAMES.c_compile,
-                    ACTION_NAMES.cpp_compile,
-                    ACTION_NAMES.lto_backend,
-                ] + all_link_actions + lto_index_actions,
+                actions = fdo_compile_actions + [ACTION_NAMES.lto_backend] + all_link_actions + lto_index_actions,
                 flag_groups = [
                     flag_group(
                         flags = [
@@ -1279,11 +1292,7 @@ def _impl(ctx):
         name = "fdo_prefetch_hints",
         flag_sets = [
             flag_set(
-                actions = [
-                    ACTION_NAMES.c_compile,
-                    ACTION_NAMES.cpp_compile,
-                    ACTION_NAMES.lto_backend,
-                ],
+                actions = fdo_compile_actions + [ACTION_NAMES.lto_backend],
                 flag_groups = [
                     flag_group(
                         flags = [
@@ -1585,6 +1594,7 @@ def _impl(ctx):
                 actions = [
                     ACTION_NAMES.c_compile,
                     ACTION_NAMES.cpp_compile,
+                    ACTION_NAMES.cpp20_module_compile,
                 ] + all_link_actions + lto_index_actions,
                 flag_groups = [
                     flag_group(flags = ["-flto=thin"]),
