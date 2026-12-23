@@ -185,4 +185,129 @@ EOF
     || fail "Build of dynamic library with comma in name failed"
 }
 
+# A cc_toolchain analyzed in another configuration than the binary keeps its
+# dynamic runtime libraries in the solib directory of that configuration's bin
+# directory. The binary must still find them when it is staged as a symlink and
+# has no runfiles tree next to it in the output tree.
+function test_dynamic_runtime_lib_of_toolchain_in_other_configuration() {
+  if ! is_linux; then
+    return 0
+  fi
+
+  cat >> MODULE.bazel <<'EOF'
+cc_configure = use_extension("@rules_cc//cc:extensions.bzl", "cc_configure_extension")
+use_repo(cc_configure, "local_config_cc")
+EOF
+
+  mkdir -p runtime_rpath/runtime runtime_rpath/toolchain
+  cat > runtime_rpath/runtime/BUILD <<'EOF'
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "libruntime.so",
+    srcs = ["runtime.cc"],
+    linkshared = True,
+)
+EOF
+  cat > runtime_rpath/runtime/runtime.cc <<'EOF'
+int runtime_value() { return 42; }
+EOF
+
+  cat > runtime_rpath/toolchain/defs.bzl <<'EOF'
+def _setting_impl(ctx):
+    return []
+
+setting = rule(
+    implementation = _setting_impl,
+    build_setting = config.string(flag = False),
+)
+
+def _toolchain_configuration_impl(settings, attr):
+    return {"//runtime_rpath/toolchain:setting": "toolchain"}
+
+_toolchain_configuration = transition(
+    implementation = _toolchain_configuration_impl,
+    inputs = [],
+    outputs = ["//runtime_rpath/toolchain:setting"],
+)
+
+def _transitioned_toolchain_impl(ctx):
+    return [ctx.attr.toolchain[platform_common.ToolchainInfo]]
+
+# Analyzes the cc_toolchain in a different configuration than its consumers.
+transitioned_toolchain = rule(
+    implementation = _transitioned_toolchain_impl,
+    cfg = _toolchain_configuration,
+    attrs = {
+        "toolchain": attr.label(),
+    },
+)
+EOF
+  cat > runtime_rpath/toolchain/BUILD <<'EOF'
+load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
+load(":defs.bzl", "setting", "transitioned_toolchain")
+
+setting(
+    name = "setting",
+    build_setting_default = "",
+)
+
+cc_toolchain(
+    name = "cc_toolchain",
+    all_files = "@local_config_cc//:compiler_deps",
+    ar_files = "@local_config_cc//:compiler_deps",
+    as_files = "@local_config_cc//:compiler_deps",
+    compiler_files = "@local_config_cc//:compiler_deps",
+    dwp_files = "@local_config_cc//:empty",
+    dynamic_runtime_lib = "libruntime.so",
+    linker_files = "@local_config_cc//:compiler_deps",
+    objcopy_files = "@local_config_cc//:empty",
+    strip_files = "@local_config_cc//:empty",
+    supports_param_files = True,
+    toolchain_config = "@local_config_cc//:local",
+)
+
+transitioned_toolchain(
+    name = "transitioned_cc_toolchain",
+    toolchain = ":cc_toolchain",
+)
+
+toolchain(
+    name = "toolchain",
+    toolchain = ":transitioned_cc_toolchain",
+    toolchain_type = "@rules_cc//cc:toolchain_type",
+)
+EOF
+
+  cat > runtime_rpath/BUILD <<'EOF'
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_test(
+    name = "test",
+    srcs = ["test.cc"],
+    features = ["static_link_cpp_runtimes"],
+)
+EOF
+  cat > runtime_rpath/test.cc <<'EOF'
+int runtime_value();
+int main() { return runtime_value() == 42 ? 0 : 1; }
+EOF
+
+  # Build the runtime library with the default toolchain and copy it into the
+  # source tree, so that the toolchain under test does not depend on itself.
+  bazel build //runtime_rpath/runtime:libruntime.so >& "$TEST_log" \
+    || fail "Build of the runtime library failed"
+  cp bazel-bin/runtime_rpath/runtime/libruntime.so runtime_rpath/toolchain/
+
+  # With --nobuild_runfile_links, the sandbox stages the runfiles tree from the
+  # manifest, so the dynamic linker resolves $ORIGIN to the binary in the
+  # output tree, where there is no test.runfiles directory to fall back on.
+  bazel test //runtime_rpath:test \
+    --extra_toolchains=//runtime_rpath/toolchain:toolchain \
+    --nobuild_runfile_links \
+    --spawn_strategy=sandboxed \
+    --test_output=errors \
+    >& "$TEST_log" || fail "Test linked against the toolchain's dynamic runtime library failed"
+}
+
 run_suite "Integration tests for C++ linking"

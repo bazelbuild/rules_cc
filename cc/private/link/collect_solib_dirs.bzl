@@ -375,10 +375,15 @@ def _find_potential_solib_parents(output, dynamic_library_solib_symlink_output, 
 def _find_toolchain_solib_parents(cc_toolchain, output, potential_solib_parents, toolchain_libraries_solib_dir, workspace_name):
     uses_legacy_repository_layout = not cc_toolchain._is_sibling_repository_layout
 
-    # When -experimental_sibling_repository_layout is not enabled, the toolchain solib sits next to
-    # the solib_<cpu> directory - so that it shares the same parents.
+    # When -experimental_sibling_repository_layout is not enabled, the toolchain solib sits next to the
+    # solib_<cpu> directory of the toolchain's configuration, which may differ from the binary's.
     if uses_legacy_repository_layout:
-        return potential_solib_parents
+        toolchain_bin_exec_path = paths.dirname(toolchain_libraries_solib_dir)
+        if toolchain_bin_exec_path == output.root.path:
+            return potential_solib_parents
+        return potential_solib_parents + [
+            _get_relative(output.dirname, toolchain_bin_exec_path) + "/",
+        ]
 
     # When -experimental_sibling_repository_layout is enabled, the toolchain solib is located in
     # these 2 places:
