@@ -11,7 +11,8 @@ util.helper_target(
     visibility = ["//tests/cc/common:__pkg__"],
 )
 
-fdo_profile(
+util.helper_target(
+    fdo_profile,
     name = "out.xfdo",
     profile = "profiles.xfdo",
     visibility = ["//tests/cc/common:__pkg__"],

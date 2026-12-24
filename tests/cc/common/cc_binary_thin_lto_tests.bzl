@@ -1709,7 +1709,8 @@ def _test_fdo_implicit_thin_lto_disabled_package(name, **kwargs):
 
 def _test_xbinary_fdo_no_implicit_thin_lto(name, **kwargs):
     """Tests that ThinLTO is not enabled for XFDO with LLVM without --features=xbinaryfdo_implicit_thinlto."""
-    fdo_profile(
+    util.helper_target(
+        fdo_profile,
         name = name + "/out.xfdo",
         profile = "profiles.xfdo",
     )
@@ -1733,7 +1734,8 @@ def _test_xbinary_fdo_no_implicit_thin_lto(name, **kwargs):
 
 def _test_xbinary_fdo_implicit_thin_lto(name, **kwargs):
     """Tests that --features=xbinaryfdo_implicit_thinlto enables ThinLTO for XFDO with LLVM."""
-    fdo_profile(
+    util.helper_target(
+        fdo_profile,
         name = name + "/out.xfdo",
         profile = "profiles.xfdo",
     )
@@ -1767,7 +1769,8 @@ def _test_xbinary_fdo_implicit_thin_lto_impl(env, target):
 
 def _test_xbinary_fdo_implicit_thin_lto_disabled_option(name, **kwargs):
     """Tests that --features=-thin_lto overrides --features=xbinaryfdo_implicit_thinlto and prevents enabling ThinLTO for XFDO with LLVM."""
-    fdo_profile(
+    util.helper_target(
+        fdo_profile,
         name = name + "/out.xfdo",
         profile = "profiles.xfdo",
     )
@@ -1791,7 +1794,8 @@ def _test_xbinary_fdo_implicit_thin_lto_disabled_option(name, **kwargs):
 
 def _test_xbinary_fdo_implicit_thin_lto_disabled_rule(name, **kwargs):
     """Tests that features=[-thin_lto] in the build rule overrides --features=xbinaryfdo_implicit_thinlto and prevents enabling ThinLTO for XFDO with LLVM."""
-    fdo_profile(
+    util.helper_target(
+        fdo_profile,
         name = name + "/out.xfdo",
         profile = "profiles.xfdo",
     )
@@ -1831,7 +1835,8 @@ def _test_xbinary_fdo_implicit_thin_lto_disabled_package(name, **kwargs):
 
 def _test_xbinary_fdo(name, **kwargs):
     """Tests that -fauto-profile is added to the LtoBackendAction when xbinary_fdo is enabled."""
-    fdo_profile(
+    util.helper_target(
+        fdo_profile,
         name = name + "/out.xfdo",
         profile = "profiles.xfdo",
     )
@@ -1868,7 +1873,8 @@ def _test_xbinary_fdo_impl(env, target):
 
 def _test_xbinary_fdo_no_autofdo_or_fdo_implicit_thin_lto(name, **kwargs):
     """Tests that ThinLTO is not enabled for XBINARYFDO with --features=autofdo_implicit_thinlto and --features=fdo_implicit_thinlto."""
-    fdo_profile(
+    util.helper_target(
+        fdo_profile,
         name = name + "/out.xfdo",
         profile = "profiles.xfdo",
     )
