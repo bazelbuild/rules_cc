@@ -29,8 +29,8 @@ printf '%s\n' "${WORK_DIR}/runtime_objects_list.txt" > "${WORK_DIR}/manifest.txt
 cat > "${WORK_DIR}/llvm-profdata" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "$#" -eq 4 && "$1" == merge && "$2" == -output ]]
-touch "$3"
+[[ "$#" -eq 5 && "$1" == merge && "$2" == -failure-mode=all && "$3" == -output ]]
+touch "$4"
 EOF
 
 cat > "${WORK_DIR}/llvm-cov" <<'EOF'
