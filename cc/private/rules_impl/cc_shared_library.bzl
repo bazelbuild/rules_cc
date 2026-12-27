@@ -23,7 +23,7 @@ load("//cc/common:cc_shared_library_propagate_info.bzl", "CcSharedLibraryPropaga
 load("//cc/common:semantics.bzl", "semantics")
 load("//cc/private:graph_node_info.bzl", "GraphNodeInfo")
 load(":function_providing_rule.bzl", "FunctionInfo", "proxy")
-load(":shared_library_abi.bzl", "CcSharedLibraryAbiInfo", "SHARED_LIBRARY_ABI_ATTRS")
+load(":shared_library_abi.bzl", "SHARED_LIBRARY_ABI_ATTRS")
 
 # TODO(#5200): Add export_define to library_to_link and cc_library
 
@@ -241,14 +241,6 @@ target that is already being exported by one of your dynamic dependencies.</p>
 <p>To fix this, remove the target from <code>deps</code> and just rely on it from the dynamic
 dependency or make sure that the <code>exports_filter</code> doesn't catch this target.</p>""",
     attrs = {
-        "abi": attr.label(providers = [CcSharedLibraryAbiInfo], doc = """
-A <code>cc_shared_library_abi</code> that describes the ABI of this shared library instead of
-<code>library_name</code>, <code>soversion</code>, <code>version</code>,
-<code>darwin_versions</code>, <code>dll_name</code>, <code>version_script</code>,
-<code>exported_symbols_list</code>, <code>win_def_file</code> and <code>exports_filter</code>,
-which can't be set together with it. This lets the shared library share its ABI with the
-<code>aspect_hints</code> of a <code>cc_library</code>. The library name still defaults to the
-name of this target."""),
         "additional_linker_inputs": attr.label_list(allow_files = True, doc = """
 Any additional files that you may want to pass to the linker, for example, linker scripts.
 You have to separately pass any linker flags that the linker needs in order to be aware

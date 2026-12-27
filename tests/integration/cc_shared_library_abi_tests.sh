@@ -23,11 +23,6 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 cc_shared_library(
-    name = "z_csl",
-    abi = ":z_abi",
-    deps = [":z"],
-)
-cc_shared_library(
     name = "z_shared",
     library_name = "z",
     version = "1.3.2",
@@ -111,15 +106,6 @@ EOF
   fi
   nm "$nm_flag" "$png_lib" | grep -q "U ${symbol_prefix}z_add" || fail "z_add not linked dynamically into libpng16"
   nm "$nm_flag" "$png_lib" | grep -q "T ${symbol_prefix}png_twice" || fail "png_twice not exported by libpng16"
-
-  # A cc_shared_library can reuse the ABI, but names the library after itself.
-  bazel build //z:z_csl >& "${TEST_log}" || fail "Expected z_csl to build"
-  if is_darwin; then
-    otool -L bazel-bin/z/libz_csl.1.dylib | grep -q "@rpath/libz_csl.1.dylib (compatibility version 1.0.0, current version 1.3.2)" \
-      || fail "Wrong install name of libz_csl"
-  else
-    readelf -d bazel-bin/z/libz_csl.so.1 | grep -q "SONAME.*\[libz_csl.so.1\]" || fail "Wrong SONAME of libz_csl"
-  fi
 
   # The link name symlink doesn't clash with the cc_library's own lib<name>.so.
   bazel build //z:z_shared --output_groups=+link_name >& "${TEST_log}" || fail "Expected z_shared to build"

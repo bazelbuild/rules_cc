@@ -25,7 +25,7 @@ load("//cc/common:semantics.bzl", "semantics")
 load("//cc/private:graph_node_info.bzl", "GraphNodeInfo")
 load("//cc/private/link:library_to_link.bzl", "with_link_as_archive")
 load(":function_providing_rule.bzl", "wrap_starlark_function")
-load(":shared_library_abi.bzl", "ABI_FIELDS", "CcSharedLibraryAbiInfo", "CcSharedLibraryRuntimeInfo", "SharedLibraryFormatInfo")
+load(":shared_library_abi.bzl", "CcSharedLibraryAbiInfo", "CcSharedLibraryRuntimeInfo", "SharedLibraryFormatInfo")
 load(":shared_library_abi_impl.bzl", "shared_library_abi")
 
 # TODO(#5200): Add export_define to library_to_link and cc_library
@@ -646,24 +646,6 @@ def _cc_shared_library_impl(ctx):
                 attr = "roots",
             )
 
-    if ctx.attr.abi:
-        for field in ABI_FIELDS:
-            if getattr(ctx.attr, field):
-                fail("can't be combined with abi", attr = field)
-        abi_info = ctx.attr.abi[CcSharedLibraryAbiInfo]
-    else:
-        abi_info = CcSharedLibraryAbiInfo(
-            library_name = ctx.attr.library_name,
-            soversion = ctx.attr.soversion,
-            version = ctx.attr.version,
-            darwin_versions = ctx.attr.darwin_versions,
-            dll_name = ctx.attr.dll_name,
-            version_script = ctx.file.version_script,
-            exported_symbols_list = ctx.file.exported_symbols_list,
-            win_def_file = ctx.file.win_def_file,
-            exports_filter = [ctx.package_relative_label(f) for f in ctx.attr.exports_filter],
-        )
-
     return _link_shared_library(
         ctx,
         label = ctx.label,
@@ -675,7 +657,17 @@ def _cc_shared_library_impl(ctx):
         ],
         additional_linker_inputs = ctx.files.additional_linker_inputs,
         shared_lib_name = ctx.attr.shared_lib_name,
-        abi_info = abi_info,
+        abi_info = CcSharedLibraryAbiInfo(
+            library_name = ctx.attr.library_name,
+            soversion = ctx.attr.soversion,
+            version = ctx.attr.version,
+            darwin_versions = ctx.attr.darwin_versions,
+            dll_name = ctx.attr.dll_name,
+            version_script = ctx.file.version_script,
+            exported_symbols_list = ctx.file.exported_symbols_list,
+            win_def_file = ctx.file.win_def_file,
+            exports_filter = [ctx.package_relative_label(f) for f in ctx.attr.exports_filter],
+        ),
         output_directory = "",
     )
 
@@ -991,10 +983,17 @@ def _cc_shared_library_abi_aspect_impl(target, ctx):
         user_link_flags = [],
         additional_linker_inputs = [],
         shared_lib_name = "",
-        abi_info = CcSharedLibraryAbiInfo(**(
-            {field: getattr(abi, field) for field in ABI_FIELDS} |
-            {"library_name": abi.library_name or target.label.name}
-        )),
+        abi_info = CcSharedLibraryAbiInfo(
+            library_name = abi.library_name or target.label.name,
+            soversion = abi.soversion,
+            version = abi.version,
+            darwin_versions = abi.darwin_versions,
+            dll_name = abi.dll_name,
+            version_script = abi.version_script,
+            exported_symbols_list = abi.exported_symbols_list,
+            win_def_file = abi.win_def_file,
+            exports_filter = abi.exports_filter,
+        ),
         output_directory = paths.join("_shared", target.label.name),
     )
     output_groups = {
