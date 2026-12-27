@@ -1129,9 +1129,10 @@ EOF
   BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 BAZEL_NO_APPLE_CPP_TOOLCHAIN=1 bazel build '@local_config_cc//:toolchain' &>/dev/null || \
     fail "Fake toolchain target causes analysis errors"
 
-  BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 BAZEL_NO_APPLE_CPP_TOOLCHAIN=1 bazel build  '//:ok' --toolchain_resolution_debug=@bazel_tools//tools/cpp:toolchain_type &>"$TEST_log" && \
+  # @bazel_tools//tools/cpp:toolchain_type is an alias of @rules_cc//cc:toolchain_type as of Bazel 10.
+  BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 BAZEL_NO_APPLE_CPP_TOOLCHAIN=1 bazel build  '//:ok' --toolchain_resolution_debug='//(tools/cpp|cc):toolchain_type' &>"$TEST_log" && \
     fail "Toolchains shouldn't be found"
-  expect_log "ToolchainResolution: No @@bazel_tools//tools/cpp:toolchain_type toolchain found for target platform @@platforms//host:host."
+  expect_log "ToolchainResolution: No @@\(bazel_tools//tools/cpp\|rules_cc+//cc\):toolchain_type toolchain found for target platform @@platforms//host:host."
 }
 
 function setup_workspace_layout_with_external_directory() {
