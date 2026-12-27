@@ -199,7 +199,7 @@ def _get_providers(ctx):
 
 def _filter_libraries_that_are_linked_dynamically(ctx, feature_configuration, cc_linking_context):
     check_dynamic_deps(ctx.attr.dynamic_deps)
-    merged_cc_shared_library_infos_list = merge_cc_shared_library_infos(ctx).to_list()
+    merged_cc_shared_library_infos_list = merge_cc_shared_library_infos(ctx.attr.dynamic_deps).to_list()
     link_once_static_libs_map = build_link_once_static_libs_map(merged_cc_shared_library_infos_list)
     transitive_exports = build_exports_map_from_only_dynamic_deps(merged_cc_shared_library_infos_list)
     linker_inputs = cc_linking_context.linker_inputs.to_list()
@@ -257,7 +257,7 @@ def _filter_libraries_that_are_linked_dynamically(ctx, feature_configuration, cc
     # main binary, even indirect ones that are dependencies of direct
     # dynamic dependencies of this binary.
     link_indirect_deps = feature_configuration.is_enabled(feature_names.TARGETS_WINDOWS)
-    linker_inputs_count += add_unused_dynamic_deps(ctx, unused_dynamic_linker_inputs, _add_linker_input_to_dict, topologically_sorted_labels, link_indirect_deps)
+    linker_inputs_count += add_unused_dynamic_deps(ctx.attr.dynamic_deps, unused_dynamic_linker_inputs, _add_linker_input_to_dict, topologically_sorted_labels, link_indirect_deps)
 
     throw_linked_but_not_exported_errors(linked_statically_but_not_exported)
 

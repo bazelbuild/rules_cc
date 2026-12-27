@@ -77,7 +77,7 @@ CcSharedLibraryAbiInfo = provider(
         "version_script": "(File|None)",
         "exported_symbols_list": "(File|None)",
         "win_def_file": "(File|None)",
-        "exports_filter": "(list[str]) Absolute label patterns of transitive deps that are exported.",
+        "exports_filter": "(list[Label]) Label patterns of transitive deps that are exported.",
     },
 )
 
@@ -96,7 +96,7 @@ def _cc_shared_library_abi_impl(ctx):
         version_script = ctx.file.version_script,
         exported_symbols_list = ctx.file.exported_symbols_list,
         win_def_file = ctx.file.win_def_file,
-        exports_filter = [str(ctx.package_relative_label(f)) for f in ctx.attr.exports_filter],
+        exports_filter = [ctx.package_relative_label(f) for f in ctx.attr.exports_filter],
     )]
 
 cc_shared_library_abi = rule(
