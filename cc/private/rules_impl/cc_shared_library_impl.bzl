@@ -25,6 +25,8 @@ load("//cc/common:semantics.bzl", "semantics")
 load("//cc/private:graph_node_info.bzl", "GraphNodeInfo")
 load("//cc/private/link:library_to_link.bzl", "with_link_as_archive")
 load(":function_providing_rule.bzl", "wrap_starlark_function")
+load(":shared_library_abi.bzl", "CcSharedLibraryAbiInfo", "CcSharedLibraryRuntimeInfo", "SharedLibraryFormatInfo")
+load(":shared_library_abi_impl.bzl", "shared_library_abi")
 
 # TODO(#5200): Add export_define to library_to_link and cc_library
 
@@ -205,19 +207,19 @@ def _create_linker_context(linker_inputs):
         linker_inputs = depset(linker_inputs, order = "topological"),
     )
 
-def _merge_cc_shared_library_infos(ctx):
-    dynamic_deps = []
+def _merge_cc_shared_library_infos(dynamic_deps):
+    direct = []
     transitive_dynamic_deps = []
-    for dep in ctx.attr.dynamic_deps:
+    for dep in dynamic_deps:
         dynamic_dep_entry = struct(
             exports = dep[CcSharedLibraryInfo].exports,
             linker_input = dep[CcSharedLibraryInfo].linker_input,
             link_once_static_libs = dep[CcSharedLibraryInfo].link_once_static_libs,
         )
-        dynamic_deps.append(dynamic_dep_entry)
+        direct.append(dynamic_dep_entry)
         transitive_dynamic_deps.append(dep[CcSharedLibraryInfo].dynamic_deps)
 
-    return depset(direct = dynamic_deps, transitive = transitive_dynamic_deps, order = "topological")
+    return depset(direct = direct, transitive = transitive_dynamic_deps, order = "topological")
 
 def _build_exports_map_from_only_dynamic_deps(merged_cc_shared_library_infos_list):
     exports_map = {}
@@ -298,10 +300,9 @@ def _check_if_target_under_path(value, pattern):
 
     return pattern.package == value.package and pattern.name == value.name
 
-def _check_if_target_should_be_exported_with_filter(ctx, target, exports_filter):
+def _check_if_target_should_be_exported_with_filter(target, exports_filter):
     for export_filter in exports_filter:
-        export_filter_label = ctx.package_relative_label(export_filter)
-        if _check_if_target_under_path(target, export_filter_label):
+        if _check_if_target_under_path(target, export_filter):
             return True
 
     return False
@@ -359,6 +360,8 @@ def _filter_inputs(
         feature_configuration,
         cc_toolchain,
         deps,
+        dynamic_deps,
+        exports_filter,
         transitive_exports,
         link_once_static_libs_map):
     curr_link_once_static_libs_set = {}
@@ -389,7 +392,7 @@ def _filter_inputs(
         topologically_sorted_labels,
         unused_dynamic_linker_inputs,
     ) = _separate_static_and_dynamic_link_libraries(
-        ctx.attr.dynamic_deps,
+        dynamic_deps,
         deps_root_tree_nodes,
         can_be_linked_dynamically,
     )
@@ -484,11 +487,7 @@ def _filter_inputs(
                     cc_toolchain,
                     linker_input,
                 )
-            if _check_if_target_should_be_exported_with_filter(
-                ctx,
-                linker_input.owner,
-                ctx.attr.exports_filter,
-            ):
+            if _check_if_target_should_be_exported_with_filter(linker_input.owner, exports_filter):
                 exports[owner] = True
 
             _add_linker_input_to_dict(linker_input.owner, linker_input_to_be_linked_statically)
@@ -510,7 +509,7 @@ def _filter_inputs(
     # dependencies of this library, because a DLL has to resolve all of its
     # symbols at link time.
     link_indirect_deps = feature_configuration.is_enabled(feature_names.TARGETS_WINDOWS)
-    linker_inputs_count += _add_unused_dynamic_deps(ctx, unused_dynamic_linker_inputs, _add_linker_input_to_dict, topologically_sorted_labels, link_indirect_deps)
+    linker_inputs_count += _add_unused_dynamic_deps(dynamic_deps, unused_dynamic_linker_inputs, _add_linker_input_to_dict, topologically_sorted_labels, link_indirect_deps)
 
     linker_inputs = _sort_linker_inputs(
         topologically_sorted_labels,
@@ -590,9 +589,9 @@ def _build_map_direct_dynamic_dep_to_transitive_dynamic_deps(direct_dynamic_deps
 
     return direct_dynamic_dep_to_transitive_dynamic_deps, all_dynamic_dep_linker_inputs
 
-def _add_unused_dynamic_deps(ctx, unused_dynamic_linker_inputs, add_linker_inputs_lambda, topologically_sorted_labels, link_indirect_deps):
+def _add_unused_dynamic_deps(dynamic_deps, unused_dynamic_linker_inputs, add_linker_inputs_lambda, topologically_sorted_labels, link_indirect_deps):
     linker_inputs_count = 0
-    direct_dynamic_dep_labels = {dep[CcSharedLibraryInfo].linker_input.owner: True for dep in ctx.attr.dynamic_deps}
+    direct_dynamic_dep_labels = {dep[CcSharedLibraryInfo].linker_input.owner: True for dep in dynamic_deps}
     topologically_sorted_labels_set = {label: True for label in topologically_sorted_labels}
     for dynamic_linker_input_owner, unused_linker_input in unused_dynamic_linker_inputs.items():
         should_link_input = (unused_linker_input and
@@ -607,7 +606,31 @@ def _add_unused_dynamic_deps(ctx, unused_dynamic_linker_inputs, add_linker_input
                 topologically_sorted_labels.append(dynamic_linker_input_owner)
     return linker_inputs_count
 
+def dynamic_dep_runfiles(dep, data):
+    """Returns the runfiles of a target in dynamic_deps.
+
+    Args:
+        dep: (Target) A cc_shared_library or a cc_library materialized by
+            cc_shared_library_abi_aspect.
+        data: (bool) Whether to return the data runfiles instead of the default runfiles.
+
+    Returns:
+        (runfiles)
+    """
+    if CcSharedLibraryRuntimeInfo in dep:
+        return dep[CcSharedLibraryRuntimeInfo].runfiles
+    return dep[DefaultInfo].data_runfiles if data else dep[DefaultInfo].default_runfiles
+
+def check_dynamic_deps(dynamic_deps):
+    for dep in dynamic_deps:
+        if CcSharedLibraryInfo not in dep:
+            fail(
+                "{} is neither a cc_shared_library nor a cc_library with a cc_shared_library_abi in its aspect_hints".format(dep.label),
+                attr = "dynamic_deps",
+            )
+
 def _cc_shared_library_impl(ctx):
+    check_dynamic_deps(ctx.attr.dynamic_deps)
     if not cc_common.check_experimental_cc_shared_library():
         if len(ctx.attr.static_deps):
             fail(
@@ -623,8 +646,60 @@ def _cc_shared_library_impl(ctx):
                 attr = "roots",
             )
 
-    deps = _get_deps(ctx)
+    return _link_shared_library(
+        ctx,
+        label = ctx.label,
+        deps = _get_deps(ctx),
+        dynamic_deps = ctx.attr.dynamic_deps,
+        user_link_flags = [
+            ctx.expand_location(user_link_flag, targets = ctx.attr.additional_linker_inputs)
+            for user_link_flag in ctx.attr.user_link_flags
+        ],
+        additional_linker_inputs = ctx.files.additional_linker_inputs,
+        shared_lib_name = ctx.attr.shared_lib_name,
+        abi_info = CcSharedLibraryAbiInfo(
+            library_name = ctx.attr.library_name,
+            soversion = ctx.attr.soversion,
+            version = ctx.attr.version,
+            darwin_versions = ctx.attr.darwin_versions,
+            dll_name = ctx.attr.dll_name,
+            version_script = ctx.file.version_script,
+            exported_symbols_list = ctx.file.exported_symbols_list,
+            win_def_file = ctx.file.win_def_file,
+            exports_filter = [ctx.package_relative_label(f) for f in ctx.attr.exports_filter],
+        ),
+        output_directory = "",
+    )
 
+def _link_shared_library(
+        ctx,
+        *,
+        label,
+        deps,
+        dynamic_deps,
+        user_link_flags,
+        additional_linker_inputs,
+        shared_lib_name,
+        abi_info,
+        output_directory):
+    """Links deps into a shared library.
+
+    Args:
+        ctx: The context of cc_shared_library or cc_shared_library_abi_aspect. Only what both have
+            is used, including their private _def_parser and _shared_library_format attributes.
+        label: (Label) The owner of the shared library's linker input, which also names its outputs.
+        deps: (list[Target]) The libraries to link statically and export.
+        dynamic_deps: (list[Target]) The shared libraries to link against.
+        user_link_flags: (list[str]) Additional linker flags.
+        additional_linker_inputs: (list[File]) Additional inputs of the link action.
+        shared_lib_name: (str) The name of the shared library file, if not derived.
+        abi_info: (CcSharedLibraryAbiInfo) The ABI of the shared library.
+        output_directory: (str) The directory of the shared library and its link name symlink,
+            relative to the package.
+
+    Returns:
+        (DefaultInfo, OutputGroupInfo, CcSharedLibraryInfo)
+    """
     cc_toolchain = find_cc_toolchain(ctx)
     feature_configuration = cc_common.configure_features(
         ctx = ctx,
@@ -633,7 +708,7 @@ def _cc_shared_library_impl(ctx):
         unsupported_features = ctx.disabled_features,
     )
 
-    merged_cc_shared_library_infos = _merge_cc_shared_library_infos(ctx)
+    merged_cc_shared_library_infos = _merge_cc_shared_library_infos(dynamic_deps)
 
     # Small performance tweak to avoid flattening merged_cc_shared_library_infos twice:
     merged_cc_shared_library_infos_list = merged_cc_shared_library_infos.to_list()
@@ -660,6 +735,8 @@ def _cc_shared_library_impl(ctx):
         feature_configuration,
         cc_toolchain,
         deps,
+        dynamic_deps,
+        abi_info.exports_filter,
         exports_map,
         link_once_static_libs_map,
     )
@@ -669,13 +746,25 @@ def _cc_shared_library_impl(ctx):
     cc_runtimes_deps = cc_helper.get_cc_runtimes(ctx, True)
     runtimes_linking_contexts = cc_helper.get_linking_contexts_from_deps(cc_runtimes_deps)
 
-    user_link_flags = []
-    for user_link_flag in ctx.attr.user_link_flags:
-        user_link_flags.append(ctx.expand_location(user_link_flag, targets = ctx.attr.additional_linker_inputs))
+    abi = shared_library_abi(
+        label = label,
+        shared_lib_name = shared_lib_name,
+        library_name = abi_info.library_name,
+        soversion = abi_info.soversion,
+        version = abi_info.version,
+        darwin_versions = abi_info.darwin_versions,
+        dll_name = abi_info.dll_name,
+        version_script = abi_info.version_script,
+        exported_symbols_list = abi_info.exported_symbols_list,
+        shared_library_format = ctx.attr._shared_library_format[SharedLibraryFormatInfo].format,
+        feature_configuration = feature_configuration,
+        cc_toolchain = cc_toolchain,
+    )
+    user_link_flags = user_link_flags + abi.user_link_flags
 
     main_output = None
-    if ctx.attr.shared_lib_name:
-        main_output = ctx.actions.declare_file(ctx.attr.shared_lib_name)
+    if abi.basename:
+        main_output = ctx.actions.declare_file(paths.join(output_directory, abi.basename))
 
     additional_inputs = []
     additional_outputs = []
@@ -684,10 +773,10 @@ def _cc_shared_library_impl(ctx):
 
     pdb_file = None
     if feature_configuration.is_enabled(feature_names.GENERATE_PDB_FILE):
-        if ctx.attr.shared_lib_name:
-            pdb_file = ctx.actions.declare_file(paths.replace_extension(ctx.attr.shared_lib_name, ".pdb"))
+        if shared_lib_name:
+            pdb_file = ctx.actions.declare_file(paths.replace_extension(shared_lib_name, ".pdb"))
         else:
-            pdb_file = ctx.actions.declare_file(ctx.label.name + ".pdb")
+            pdb_file = ctx.actions.declare_file(label.name + ".pdb")
         additional_outputs.append(pdb_file)
         additional_output_groups["pdb_file"] = depset([pdb_file])
 
@@ -710,10 +799,11 @@ def _cc_shared_library_impl(ctx):
             dll_name = paths.basename(cc_common.get_artifact_name_for_category(
                 cc_toolchain = cc_toolchain,
                 category = artifact_category.DYNAMIC_LIBRARY,
-                output_name = ctx.label.name,
+                output_name = label.name,
             ))
-        generated_def_file = cc_helper.generate_def_file(
-            ctx,
+        generated_def_file = cc_helper.generate_named_def_file(
+            ctx.actions,
+            label.name,
             ctx.file._def_parser,
             object_files,
             dll_name,
@@ -722,12 +812,18 @@ def _cc_shared_library_impl(ctx):
         )
         if generated_def_file != None:
             additional_output_groups["def_file"] = depset([generated_def_file])
-        custom_win_def_file = ctx.file.win_def_file
-        win_def_file = cc_helper.get_windows_def_file_for_linking(ctx, custom_win_def_file, generated_def_file, feature_configuration)
-        link_variables["def_file_path"] = win_def_file.path
-        additional_inputs.append(win_def_file)
+        def_file = cc_helper.get_named_windows_def_file_for_linking(
+            ctx.actions,
+            label.name,
+            abi_info.win_def_file,
+            generated_def_file,
+            feature_configuration,
+        )
+        link_variables["def_file_path"] = def_file.path
+        additional_inputs.append(def_file)
 
-    additional_inputs.extend(ctx.files.additional_linker_inputs)
+    additional_inputs.extend(additional_linker_inputs)
+    additional_inputs.extend(abi.additional_inputs)
     linking_outputs = cc_common.link(
         actions = ctx.actions,
         feature_configuration = feature_configuration,
@@ -735,7 +831,7 @@ def _cc_shared_library_impl(ctx):
         linking_contexts = [linking_context] + runtimes_linking_contexts,
         user_link_flags = user_link_flags,
         additional_inputs = additional_inputs,
-        name = ctx.label.name,
+        name = label.name,
         output_type = "dynamic_library",
         main_output = main_output,
         variables_extension = link_variables,
@@ -754,8 +850,8 @@ def _cc_shared_library_impl(ctx):
     runfiles = ctx.runfiles(
         files = runfiles_files,
     )
-    for dep in ctx.attr.dynamic_deps:
-        runfiles = runfiles.merge(dep[DefaultInfo].data_runfiles)
+    for dep in dynamic_deps:
+        runfiles = runfiles.merge(dynamic_dep_runfiles(dep, data = True))
 
     # The C++ runtimes toolchain may deliver the runtime as shared libraries
     # (linked above through runtimes_linking_contexts). A consumer that is
@@ -809,6 +905,12 @@ def _cc_shared_library_impl(ctx):
     else:
         library.append(linking_outputs.library_to_link.dynamic_library)
 
+    if abi.link_name:
+        # A cc_library in the same package may already be called lib<name>.so.
+        link_name = ctx.actions.declare_file(paths.join(output_directory, "_link_name", abi.link_name))
+        ctx.actions.symlink(output = link_name, target_file = library[0])
+        additional_output_groups["link_name"] = depset([link_name])
+
     interface_library = []
     if linking_outputs.library_to_link.resolved_symlink_interface_library != None:
         interface_library.append(linking_outputs.library_to_link.resolved_symlink_interface_library)
@@ -832,10 +934,78 @@ def _cc_shared_library_impl(ctx):
             exports = exports.keys(),
             link_once_static_libs = curr_link_once_static_libs_set,
             linker_input = cc_common.create_linker_input(
-                owner = ctx.label,
+                owner = label,
                 libraries = depset([linking_outputs.library_to_link] + precompiled_only_dynamic_libraries),
             ),
         ),
+    ]
+
+_ShadowedSharedLibrariesInfo = provider(
+    doc = "The nearest dependencies of a target that are materialized as shared libraries.",
+    fields = {"targets": "(dict[str, Target]) By label."},
+)
+
+def _collect_materialized_deps(ctx):
+    targets = {}
+    for fieldname in dir(ctx.rule.attr):
+        if fieldname == "aspect_hints":
+            continue
+        deps = getattr(ctx.rule.attr, fieldname, None)
+        for dep in (deps if type(deps) == "list" else [deps]):
+            if type(dep) != "Target":
+                continue
+
+            # Only the dependency edge carries the aspect's own providers, the target passed to the
+            # aspect implementation doesn't.
+            if CcSharedLibraryInfo in dep:
+                targets[str(dep.label)] = dep
+            elif _ShadowedSharedLibrariesInfo in dep:
+                targets |= dep[_ShadowedSharedLibrariesInfo].targets
+    return targets
+
+def _cc_shared_library_abi_aspect_impl(target, ctx):
+    materialized_deps = _collect_materialized_deps(ctx)
+    abi = None
+    for hint in getattr(ctx.rule.attr, "aspect_hints", []):
+        if CcSharedLibraryAbiInfo in hint:
+            abi = hint[CcSharedLibraryAbiInfo]
+    if not abi:
+        return [_ShadowedSharedLibrariesInfo(targets = materialized_deps)]
+
+    # The label of the shared library differs from the library's so that their outputs and linker
+    # inputs don't clash. Its files live in a subdirectory since the cc_library's own dynamic library
+    # may already be called lib<name>.so.
+    default_info, output_group_info, cc_shared_library_info = _link_shared_library(
+        ctx,
+        label = target.label.same_package_label(target.label.name + ".shared"),
+        deps = [target],
+        dynamic_deps = materialized_deps.values(),
+        user_link_flags = [],
+        additional_linker_inputs = [],
+        shared_lib_name = "",
+        abi_info = CcSharedLibraryAbiInfo(
+            library_name = abi.library_name or target.label.name,
+            soversion = abi.soversion,
+            version = abi.version,
+            darwin_versions = abi.darwin_versions,
+            dll_name = abi.dll_name,
+            version_script = abi.version_script,
+            exported_symbols_list = abi.exported_symbols_list,
+            win_def_file = abi.win_def_file,
+            exports_filter = abi.exports_filter,
+        ),
+        output_directory = paths.join("_shared", target.label.name),
+    )
+    output_groups = {
+        "cc_shared_library_" + name: getattr(output_group_info, name)
+        for name in dir(output_group_info)
+        if name not in ("to_json", "to_proto")
+    }
+    return [
+        cc_shared_library_info,
+        CcSharedLibraryRuntimeInfo(runfiles = default_info.default_runfiles),
+        _ShadowedSharedLibrariesInfo(targets = {}),
+        OutputGroupInfo(**output_groups),
     ]
 
 for_testing_dont_use_check_if_target_under_path = _check_if_target_under_path
@@ -849,3 +1019,4 @@ add_unused_dynamic_deps = _add_unused_dynamic_deps
 
 cc_shared_library_impl = _cc_shared_library_impl
 cc_shared_library_impl_wrapper = wrap_starlark_function(_cc_shared_library_impl)
+cc_shared_library_abi_aspect_impl_wrapper = wrap_starlark_function(_cc_shared_library_abi_aspect_impl)

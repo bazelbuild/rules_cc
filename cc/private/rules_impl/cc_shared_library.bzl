@@ -22,7 +22,8 @@ load("//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
 load("//cc/common:cc_shared_library_propagate_info.bzl", "CcSharedLibraryPropagateInfo")
 load("//cc/common:semantics.bzl", "semantics")
 load("//cc/private:graph_node_info.bzl", "GraphNodeInfo")
-load(":function_providing_rule.bzl", "proxy")
+load(":function_providing_rule.bzl", "FunctionInfo", "proxy")
+load(":shared_library_abi.bzl", "SHARED_LIBRARY_ABI_ATTRS")
 
 # TODO(#5200): Add export_define to library_to_link and cc_library
 
@@ -84,6 +85,35 @@ graph_structure_aspect = aspect(
     ],
     required_aspect_providers = [[CcInfo], [CcSharedLibraryHintInfo]],
     implementation = _graph_structure_aspect_impl,
+)
+
+def _cc_shared_library_abi_aspect_proxy(target, ctx):
+    return ctx.attr._abi_aspect_impl_delegate[FunctionInfo].func(target, ctx)
+
+# Materializes a cc_library with a cc_shared_library_abi in its aspect_hints as a shared library
+# when it is used in dynamic_deps. The aspect also propagates to the library's dependencies to
+# link those with their own cc_shared_library_abi dynamically.
+cc_shared_library_abi_aspect = aspect(
+    implementation = _cc_shared_library_abi_aspect_proxy,
+    attr_aspects = ["*"],
+    required_providers = [CcInfo],
+    requires = [graph_structure_aspect],
+    attrs = {
+        "_abi_aspect_impl_delegate": attr.label(
+            default = Label("//cc/private/rules_impl/wrappers:cc_shared_library_abi_aspect_impl_wrapper"),
+            cfg = "exec",
+        ),
+        "_def_parser": attr.label(
+            default = Label("@bazel_tools//tools/def_parser:def_parser"),
+            allow_single_file = True,
+            cfg = "exec",
+        ),
+        "_shared_library_format": attr.label(
+            default = Label("//cc/private/rules_impl:shared_library_format"),
+        ),
+    },
+    toolchains = use_cc_toolchain() + semantics.get_runtimes_toolchain(),
+    fragments = ["cpp"] + semantics.additional_fragments(),
 )
 
 cc_shared_library = rule(
@@ -221,15 +251,23 @@ the target's name and the platform. This includes an extension and sometimes a p
 Sometimes you may not want the default name, for example, when loading C++ shared libraries
 for Python the default lib* prefix is often not desired, in which case you can use this
 attribute to choose a custom name."""),
-        "dynamic_deps": attr.label_list(providers = [CcSharedLibraryInfo], doc = """
+        "dynamic_deps": attr.label_list(providers = [[CcSharedLibraryInfo], [CcInfo]], aspects = [cc_shared_library_abi_aspect], doc = """
 These are other <code>cc_shared_library</code> dependencies the current target depends on.
+
+<p>
+A <code>cc_library</code> with a <code>cc_shared_library_abi</code> in its
+<code>aspect_hints</code> can be listed as well. It is linked into a shared library named
+according to its <code>cc_shared_library_abi</code> once per configuration, and all targets
+that list it share that library. Its transitive dependencies with their own
+<code>cc_shared_library_abi</code> are linked dynamically instead of statically.
+</p>
 
 <p>
 The <code>cc_shared_library</code> implementation will use the list of
 <code>dynamic_deps</code> (transitively, i.e. also the <code>dynamic_deps</code> of the
 current target's <code>dynamic_deps</code>) to decide which <code>cc_libraries</code> in
 the transitive <code>deps</code> should not be linked in because they are already provided
-by a different <code>cc_shared_library</code>.
+by a different shared library.
 </p>"""),
         "exports_filter": attr.string_list(doc = """
 This attribute contains a list of targets that are claimed to be exported by the current
@@ -315,7 +353,10 @@ following:
             default = Label("//cc/private/rules_impl/wrappers:cc_shared_library_impl_wrapper"),
             cfg = "exec",
         ),
-    },  # buildifier: disable=unsorted-dict-items
+        "_shared_library_format": attr.label(
+            default = Label("//cc/private/rules_impl:shared_library_format"),
+        ),
+    } | SHARED_LIBRARY_ABI_ATTRS,  # buildifier: disable=unsorted-dict-items
     toolchains = use_cc_toolchain() + semantics.get_runtimes_toolchain(),
     fragments = ["cpp"] + semantics.additional_fragments(),
     exec_groups = {
@@ -363,16 +404,25 @@ def dynamic_deps_initializer(**kwargs):
 dynamic_deps_attrs = {
     "dynamic_deps": attr.label_list(
         allow_files = False,
-        providers = [CcSharedLibraryInfo],
+        providers = [[CcSharedLibraryInfo], [CcInfo]],
+        aspects = [cc_shared_library_abi_aspect],
         doc = """
 These are other <code>cc_shared_library</code> dependencies the current target depends on.
+
+<p>
+A <code>cc_library</code> with a <code>cc_shared_library_abi</code> in its
+<code>aspect_hints</code> can be listed as well. It is linked into a shared library named
+according to its <code>cc_shared_library_abi</code> once per configuration, and all targets
+that list it share that library. Its transitive dependencies with their own
+<code>cc_shared_library_abi</code> are linked dynamically instead of statically.
+</p>
 
 <p>
 The <code>cc_shared_library</code> implementation will use the list of
 <code>dynamic_deps</code> (transitively, i.e. also the <code>dynamic_deps</code> of the
 current target's <code>dynamic_deps</code>) to decide which <code>cc_libraries</code> in
 the transitive <code>deps</code> should not be linked in because they are already provided
-by a different <code>cc_shared_library</code>.
+by a different shared library.
         """ + semantics.dynamic_deps_extra_docs,
     ),
     "_deps_analyzed_by_graph_structure_aspect": attr.label_list(

@@ -1,4 +1,6 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@bazel_skylib//lib:selects.bzl", "selects")
+load(":shared_library_abi.bzl", "shared_library_format")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -232,6 +234,7 @@ bzl_library(
     srcs = ["cc_shared_library.bzl"],
     deps = [
         ":function_providing_rule",
+        ":shared_library_abi",
         "//cc:use_cc_toolchain",
         "//cc/common:cc_info",
         "//cc/common:cc_shared_library_hint_info",
@@ -248,6 +251,8 @@ bzl_library(
     srcs = ["cc_shared_library_impl.bzl"],
     deps = [
         ":function_providing_rule",
+        ":shared_library_abi",
+        ":shared_library_abi_impl",
         "//cc:find_cc_toolchain",
         "//cc/common:cc_common",
         "//cc/common:cc_helper",
@@ -425,4 +430,32 @@ bzl_library(
 bzl_library(
     name = "objc_compilation_context_info",
     srcs = ["objc_compilation_context_info.bzl"],
+)
+
+bzl_library(
+    name = "shared_library_abi",
+    srcs = ["shared_library_abi.bzl"],
+)
+
+bzl_library(
+    name = "shared_library_abi_impl",
+    srcs = ["shared_library_abi_impl.bzl"],
+    deps = [
+        "//cc/common:cc_common",
+        "//cc/common:cc_helper",
+        "//cc/common:feature_names",
+    ],
+)
+
+shared_library_format(
+    name = "shared_library_format",
+    format = selects.with_or({
+        "//cc/settings:apple_constraint": "macho",
+        "@platforms//os:android": "elf_unversioned",
+        (
+            "@platforms//cpu:wasm32",
+            "@platforms//cpu:wasm64",
+        ): "other",
+        "//conditions:default": "elf",
+    }),
 )
