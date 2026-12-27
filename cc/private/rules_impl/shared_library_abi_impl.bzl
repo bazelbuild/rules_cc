@@ -59,7 +59,7 @@ def shared_library_abi(
         label: (Label) The label of the target.
         shared_lib_name: (str) An explicit file name that overrides all naming attributes.
         library_name: (str) The base name of the library, defaults to the target name.
-        soversion: (str) The ABI version, may be empty.
+        soversion: (str) The ABI version, defaults to the first component of version.
         version: (str) The full version, may be empty.
         darwin_versions: (list[str]) Explicit Mach-O compatibility and current version, may be empty.
         dll_name: (str) The base name of the DLL on Windows, may be empty.
@@ -78,6 +78,8 @@ def shared_library_abi(
         fail("shared_lib_name can't be combined with library_name, soversion or dll_name", attr = "shared_lib_name")
     if library_name:
         _check_name(library_name, "library_name")
+    if not soversion and version and not shared_lib_name:
+        soversion = version.split(".")[0]
     if soversion:
         _check_soversion(soversion)
     if dll_name:

@@ -11,7 +11,6 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library_abi.bzl", "cc_shared_library_abi")
 cc_shared_library_abi(
     name = "z_abi",
-    soversion = "1",
     version = "1.3.2",
     version_script = "z.map",
 )

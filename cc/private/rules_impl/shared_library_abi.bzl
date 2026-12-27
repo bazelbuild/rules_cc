@@ -36,6 +36,8 @@ The base name of the shared library, from which its platform-specific file name 
     "soversion": attr.string(doc = """
 The ABI version of the shared library, which changes whenever the library breaks binary
 compatibility. Should match upstream's choice so that prebuilt binaries can load the library.
+Defaults to the first component of <code>version</code> (e.g. <code>1</code> for
+<code>1.3.2</code>).
 <ul>
 <li>ELF: the library is named and its SONAME set to <code>lib&lt;name&gt;.so.&lt;soversion&gt;</code>.
 </li>
@@ -46,7 +48,8 @@ compatibility version is set to <code>soversion</code>.</li>
 The unversioned name (<code>lib&lt;name&gt;.so</code>, <code>lib&lt;name&gt;.dylib</code>) is
 provided as a symlink in the <code>link_name</code> output group for packaging."""),
     "version": attr.string(doc = """
-The full version of the library (e.g. <code>1.3.2</code>). Used as the Mach-O current version."""),
+The full version of the library (e.g. <code>1.3.2</code>). Used as the Mach-O current version and
+as the default for <code>soversion</code>."""),
     "darwin_versions": attr.string_list(doc = """
 The Mach-O compatibility and current version, if they differ from <code>soversion</code> and
 <code>version</code>, e.g. because upstream's libtool build derives them from its own version info.
@@ -108,7 +111,6 @@ in the <code>dynamic_deps</code> of a <code>cc_shared_library</code>, <code>cc_b
 <pre><code class="lang-starlark">
 cc_shared_library_abi(
     name = "z_abi",
-    soversion = "1",
     version = "1.3.2",
     dll_name = "zlib1",
     version_script = "zlib.map",
