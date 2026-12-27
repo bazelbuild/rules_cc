@@ -815,22 +815,22 @@ def _link_shared_library(
                 output_name = label.name,
             ))
         generated_def_file = cc_helper.generate_def_file(
-            ctx,
+            ctx.actions,
+            label.name,
             ctx.file._def_parser,
             object_files,
             dll_name,
             cc_toolchain,
             feature_configuration,
-            name = label.name,
         )
         if generated_def_file != None:
             additional_output_groups["def_file"] = depset([generated_def_file])
         def_file = cc_helper.get_windows_def_file_for_linking(
-            ctx,
+            ctx.actions,
+            label.name,
             win_def_file,
             generated_def_file,
             feature_configuration,
-            name = label.name,
         )
         link_variables["def_file_path"] = def_file.path
         additional_inputs.append(def_file)

@@ -411,13 +411,12 @@ def _check_file_extensions(attr_values, allowed_extensions, attr_name, label, ru
 def _check_srcs_extensions(ctx, allowed_extensions, rule_name, allow_versioned_shared_libraries):
     _check_file_extensions(ctx.attr.srcs, allowed_extensions, "srcs", ctx.label, rule_name, allow_versioned_shared_libraries)
 
-def _gen_empty_def_file(ctx, name):
-    trivial_def_file = ctx.actions.declare_file(name + ".gen.empty.def")
-    ctx.actions.write(trivial_def_file, "", False)
+def _gen_empty_def_file(actions, name):
+    trivial_def_file = actions.declare_file(name + ".gen.empty.def")
+    actions.write(trivial_def_file, "", False)
     return trivial_def_file
 
-# name defaults to the name of the target and determines the name of the generated DEF file.
-def _get_windows_def_file_for_linking(ctx, custom_def_file, generated_def_file, feature_configuration, name = None):
+def _get_windows_def_file_for_linking(actions, name, custom_def_file, generated_def_file, feature_configuration):
     # 1. If a custom DEF file is specified in win_def_file attribute, use it.
     # 2. If a generated DEF file is available and should be used, use it.
     # 3. Otherwise, we use an empty DEF file to ensure the import library will be generated.
@@ -426,15 +425,14 @@ def _get_windows_def_file_for_linking(ctx, custom_def_file, generated_def_file, 
     elif generated_def_file != None and _should_generate_def_file(feature_configuration):
         return generated_def_file
     else:
-        return _gen_empty_def_file(ctx, name or ctx.label.name)
+        return _gen_empty_def_file(actions, name)
 
 def _should_generate_def_file(feature_configuration):
     windows_export_all_symbols_enabled = feature_configuration.is_enabled(feature_names.WINDOWS_EXPORT_ALL_SYMBOLS)
     no_windows_export_all_symbols_enabled = feature_configuration.is_enabled(feature_names.NO_WINDOWS_EXPORT_ALL_SYMBOLS)
     return windows_export_all_symbols_enabled and (not no_windows_export_all_symbols_enabled)
 
-# name defaults to the name of the target and determines the name of the generated DEF file.
-def _generate_def_file(ctx, def_parser, object_files, dll_name, cc_toolchain, feature_configuration, name = None):
+def _generate_def_file(actions, name, def_parser, object_files, dll_name, cc_toolchain, feature_configuration):
     use_toolchain_action = cc_common.action_is_enabled(
         feature_configuration = feature_configuration,
         action_name = ACTION_NAMES.generate_def_file,
@@ -442,11 +440,11 @@ def _generate_def_file(ctx, def_parser, object_files, dll_name, cc_toolchain, fe
     if not use_toolchain_action and def_parser == None:
         return None
 
-    def_file = ctx.actions.declare_file((name or ctx.label.name) + ".gen.def")
-    args = ctx.actions.args()
+    def_file = actions.declare_file(name + ".gen.def")
+    args = actions.args()
     args.add(def_file)
     args.add(dll_name)
-    argv = ctx.actions.args()
+    argv = actions.args()
     argv.use_param_file("@%s", use_always = True)
     argv.set_param_file_format("shell")
     for object_file in object_files:
@@ -483,7 +481,7 @@ def _generate_def_file(ctx, def_parser, object_files, dll_name, cc_toolchain, fe
             transitive = [cc_toolchain.all_files],
         )
 
-    ctx.actions.run(
+    actions.run(
         mnemonic = "DefParser",
         executable = executable,
         toolchain = toolchain,
