@@ -8,6 +8,7 @@ function test_cc_library_materialized_as_shared_library() {
 
   cat > z/BUILD << EOF
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_cc//cc:cc_shared_library_abi.bzl", "cc_shared_library_abi")
 cc_shared_library_abi(
     name = "z_abi",
@@ -20,6 +21,11 @@ cc_library(
     hdrs = ["z.h"],
     aspect_hints = [":z_abi"],
     visibility = ["//visibility:public"],
+)
+cc_shared_library(
+    name = "z_csl",
+    abi = ":z_abi",
+    deps = [":z"],
 )
 EOF
   cat > z/z.map << EOF
@@ -99,6 +105,15 @@ EOF
   fi
   nm "$nm_flag" "$png_lib" | grep -q "U ${symbol_prefix}z_add" || fail "z_add not linked dynamically into libpng16"
   nm "$nm_flag" "$png_lib" | grep -q "T ${symbol_prefix}png_twice" || fail "png_twice not exported by libpng16"
+
+  # A cc_shared_library can reuse the ABI, but names the library after itself.
+  bazel build //z:z_csl >& "${TEST_log}" || fail "Expected z_csl to build"
+  if is_darwin; then
+    otool -L bazel-bin/z/libz_csl.1.dylib | grep -q "@rpath/libz_csl.1.dylib (compatibility version 1.0.0, current version 1.3.2)" \
+      || fail "Wrong install name of libz_csl"
+  else
+    readelf -d bazel-bin/z/libz_csl.so.1 | grep -q "SONAME.*\[libz_csl.so.1\]" || fail "Wrong SONAME of libz_csl"
+  fi
 
   return 0
 }

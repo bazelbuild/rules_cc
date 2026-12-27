@@ -69,10 +69,10 @@ linker when targeting a Mach-O platform and ignored otherwise."""),
 }
 
 CcSharedLibraryAbiInfo = provider(
-    doc = "The ABI of the shared library that a cc_library with this provider in its " +
-          "aspect_hints is materialized as when it is used in dynamic_deps.",
+    doc = "The ABI of a shared library, provided by cc_shared_library_abi for the abi attribute " +
+          "of cc_shared_library and the aspect_hints of cc_library.",
     fields = {
-        "library_name": "(str) The base name of the library, empty for the cc_library's name.",
+        "library_name": "(str) The base name of the library, empty for the name of the target.",
         "soversion": "(str)",
         "version": "(str)",
         "darwin_versions": "(list[str])",
@@ -83,6 +83,10 @@ CcSharedLibraryAbiInfo = provider(
         "exports_filter": "(list[Label]) Label patterns of transitive deps that are exported.",
     },
 )
+
+# The fields of CcSharedLibraryAbiInfo, which are also the cc_shared_library attributes that its
+# abi attribute replaces.
+ABI_FIELDS = SHARED_LIBRARY_ABI_ATTRS.keys() + ["win_def_file", "exports_filter"]
 
 CcSharedLibraryRuntimeInfo = provider(
     doc = "The runfiles of a shared library that a cc_library is materialized as.",

@@ -25,7 +25,7 @@ load("//cc/common:semantics.bzl", "semantics")
 load("//cc/private:graph_node_info.bzl", "GraphNodeInfo")
 load("//cc/private/link:library_to_link.bzl", "with_link_as_archive")
 load(":function_providing_rule.bzl", "wrap_starlark_function")
-load(":shared_library_abi.bzl", "CcSharedLibraryAbiInfo", "CcSharedLibraryRuntimeInfo", "SharedLibraryFormatInfo")
+load(":shared_library_abi.bzl", "ABI_FIELDS", "CcSharedLibraryAbiInfo", "CcSharedLibraryRuntimeInfo", "SharedLibraryFormatInfo")
 load(":shared_library_abi_impl.bzl", "shared_library_abi")
 
 # TODO(#5200): Add export_define to library_to_link and cc_library
@@ -646,26 +646,37 @@ def _cc_shared_library_impl(ctx):
                 attr = "roots",
             )
 
+    if ctx.attr.abi:
+        for field in ABI_FIELDS:
+            if getattr(ctx.attr, field):
+                fail("can't be combined with abi", attr = field)
+        abi_info = ctx.attr.abi[CcSharedLibraryAbiInfo]
+    else:
+        abi_info = CcSharedLibraryAbiInfo(
+            library_name = ctx.attr.library_name,
+            soversion = ctx.attr.soversion,
+            version = ctx.attr.version,
+            darwin_versions = ctx.attr.darwin_versions,
+            dll_name = ctx.attr.dll_name,
+            version_script = ctx.file.version_script,
+            exported_symbols_list = ctx.file.exported_symbols_list,
+            win_def_file = ctx.file.win_def_file,
+            exports_filter = [ctx.package_relative_label(f) for f in ctx.attr.exports_filter],
+        )
+
     return _link_shared_library(
         ctx,
         label = ctx.label,
         deps = _get_deps(ctx),
         dynamic_deps = ctx.attr.dynamic_deps,
-        exports_filter = [ctx.package_relative_label(f) for f in ctx.attr.exports_filter],
         user_link_flags = [
             ctx.expand_location(user_link_flag, targets = ctx.attr.additional_linker_inputs)
             for user_link_flag in ctx.attr.user_link_flags
         ],
         additional_linker_inputs = ctx.files.additional_linker_inputs,
         shared_lib_name = ctx.attr.shared_lib_name,
-        win_def_file = ctx.file.win_def_file,
-        library_name = ctx.attr.library_name,
-        soversion = ctx.attr.soversion,
-        version = ctx.attr.version,
-        darwin_versions = ctx.attr.darwin_versions,
-        dll_name = ctx.attr.dll_name,
-        version_script = ctx.file.version_script,
-        exported_symbols_list = ctx.file.exported_symbols_list,
+        abi_info = abi_info,
+        output_directory = "",
     )
 
 def _link_shared_library(
@@ -674,19 +685,11 @@ def _link_shared_library(
         label,
         deps,
         dynamic_deps,
-        exports_filter,
         user_link_flags,
         additional_linker_inputs,
         shared_lib_name,
-        win_def_file,
-        library_name,
-        soversion,
-        version,
-        darwin_versions,
-        dll_name,
-        version_script,
-        exported_symbols_list,
-        output_directory = ""):
+        abi_info,
+        output_directory):
     """Links deps into a shared library.
 
     Args:
@@ -695,18 +698,10 @@ def _link_shared_library(
         label: (Label) The owner of the shared library's linker input, which also names its outputs.
         deps: (list[Target]) The libraries to link statically and export.
         dynamic_deps: (list[Target]) The shared libraries to link against.
-        exports_filter: (list[Label]) Label patterns of transitive deps that are exported.
         user_link_flags: (list[str]) Additional linker flags.
         additional_linker_inputs: (list[File]) Additional inputs of the link action.
         shared_lib_name: (str) The name of the shared library file, if not derived.
-        win_def_file: (File|None) The DEF file to link with on Windows.
-        library_name: (str) See SHARED_LIBRARY_ABI_ATTRS.
-        soversion: (str) See SHARED_LIBRARY_ABI_ATTRS.
-        version: (str) See SHARED_LIBRARY_ABI_ATTRS.
-        darwin_versions: (list[str]) See SHARED_LIBRARY_ABI_ATTRS.
-        dll_name: (str) See SHARED_LIBRARY_ABI_ATTRS.
-        version_script: (File|None) See SHARED_LIBRARY_ABI_ATTRS.
-        exported_symbols_list: (File|None) See SHARED_LIBRARY_ABI_ATTRS.
+        abi_info: (CcSharedLibraryAbiInfo) The ABI of the shared library.
         output_directory: (str) The directory of the shared library and its link name symlink,
             relative to the package.
 
@@ -749,7 +744,7 @@ def _link_shared_library(
         cc_toolchain,
         deps,
         dynamic_deps,
-        exports_filter,
+        abi_info.exports_filter,
         exports_map,
         link_once_static_libs_map,
     )
@@ -762,13 +757,13 @@ def _link_shared_library(
     abi = shared_library_abi(
         label = label,
         shared_lib_name = shared_lib_name,
-        library_name = library_name,
-        soversion = soversion,
-        version = version,
-        darwin_versions = darwin_versions,
-        dll_name = dll_name,
-        version_script = version_script,
-        exported_symbols_list = exported_symbols_list,
+        library_name = abi_info.library_name,
+        soversion = abi_info.soversion,
+        version = abi_info.version,
+        darwin_versions = abi_info.darwin_versions,
+        dll_name = abi_info.dll_name,
+        version_script = abi_info.version_script,
+        exported_symbols_list = abi_info.exported_symbols_list,
         shared_library_format = ctx.attr._shared_library_format[SharedLibraryFormatInfo].format,
         feature_configuration = feature_configuration,
         cc_toolchain = cc_toolchain,
@@ -828,7 +823,7 @@ def _link_shared_library(
         def_file = cc_helper.get_named_windows_def_file_for_linking(
             ctx.actions,
             label.name,
-            win_def_file,
+            abi_info.win_def_file,
             generated_def_file,
             feature_configuration,
         )
@@ -992,18 +987,13 @@ def _cc_shared_library_abi_aspect_impl(target, ctx):
         label = target.label.same_package_label(target.label.name + ".shared"),
         deps = [target],
         dynamic_deps = materialized_deps.values(),
-        exports_filter = abi.exports_filter,
         user_link_flags = [],
         additional_linker_inputs = [],
         shared_lib_name = "",
-        win_def_file = abi.win_def_file,
-        library_name = abi.library_name or target.label.name,
-        soversion = abi.soversion,
-        version = abi.version,
-        darwin_versions = abi.darwin_versions,
-        dll_name = abi.dll_name,
-        version_script = abi.version_script,
-        exported_symbols_list = abi.exported_symbols_list,
+        abi_info = CcSharedLibraryAbiInfo(**(
+            {field: getattr(abi, field) for field in ABI_FIELDS} |
+            {"library_name": abi.library_name or target.label.name}
+        )),
         output_directory = paths.join("_shared", target.label.name),
     )
     output_groups = {
