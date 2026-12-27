@@ -27,6 +27,12 @@ cc_shared_library(
     abi = ":z_abi",
     deps = [":z"],
 )
+cc_shared_library(
+    name = "z_shared",
+    library_name = "z",
+    version = "1.3.2",
+    deps = [":z"],
+)
 EOF
   cat > z/z.map << EOF
 ZLIB_1.2.0 {
@@ -114,6 +120,17 @@ EOF
   else
     readelf -d bazel-bin/z/libz_csl.so.1 | grep -q "SONAME.*\[libz_csl.so.1\]" || fail "Wrong SONAME of libz_csl"
   fi
+
+  # The link name symlink doesn't clash with the cc_library's own lib<name>.so.
+  bazel build //z:z_shared --output_groups=+link_name >& "${TEST_log}" || fail "Expected z_shared to build"
+  local link_name="bazel-bin/z/_link_name/libz.so"
+  local real_name="libz.so.1"
+  if is_darwin; then
+    link_name="bazel-bin/z/_link_name/libz.dylib"
+    real_name="libz.1.dylib"
+  fi
+  [[ -L "$link_name" ]] || fail "$link_name is not a symlink"
+  [[ "$(basename "$(readlink "$link_name")")" == "$real_name" ]] || fail "$link_name doesn't point to $real_name"
 
   return 0
 }

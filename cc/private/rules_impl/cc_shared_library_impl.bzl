@@ -914,7 +914,8 @@ def _link_shared_library(
         library.append(linking_outputs.library_to_link.dynamic_library)
 
     if abi.link_name:
-        link_name = ctx.actions.declare_file(paths.join(output_directory, abi.link_name))
+        # A cc_library in the same package may already be called lib<name>.so.
+        link_name = ctx.actions.declare_file(paths.join(output_directory, "_link_name", abi.link_name))
         ctx.actions.symlink(output = link_name, target_file = library[0])
         additional_output_groups["link_name"] = depset([link_name])
 
