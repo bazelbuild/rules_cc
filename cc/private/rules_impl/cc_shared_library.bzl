@@ -255,11 +255,19 @@ attribute to choose a custom name."""),
 These are other <code>cc_shared_library</code> dependencies the current target depends on.
 
 <p>
+A <code>cc_library</code> with a <code>cc_shared_library_abi</code> in its
+<code>aspect_hints</code> can be listed as well. It is linked into a shared library named
+according to its <code>cc_shared_library_abi</code> once per configuration, and all targets
+that list it share that library. Its transitive dependencies with their own
+<code>cc_shared_library_abi</code> are linked dynamically instead of statically.
+</p>
+
+<p>
 The <code>cc_shared_library</code> implementation will use the list of
 <code>dynamic_deps</code> (transitively, i.e. also the <code>dynamic_deps</code> of the
 current target's <code>dynamic_deps</code>) to decide which <code>cc_libraries</code> in
 the transitive <code>deps</code> should not be linked in because they are already provided
-by a different <code>cc_shared_library</code>.
+by a different shared library.
 </p>"""),
         "exports_filter": attr.string_list(doc = """
 This attribute contains a list of targets that are claimed to be exported by the current
@@ -402,11 +410,19 @@ dynamic_deps_attrs = {
 These are other <code>cc_shared_library</code> dependencies the current target depends on.
 
 <p>
+A <code>cc_library</code> with a <code>cc_shared_library_abi</code> in its
+<code>aspect_hints</code> can be listed as well. It is linked into a shared library named
+according to its <code>cc_shared_library_abi</code> once per configuration, and all targets
+that list it share that library. Its transitive dependencies with their own
+<code>cc_shared_library_abi</code> are linked dynamically instead of statically.
+</p>
+
+<p>
 The <code>cc_shared_library</code> implementation will use the list of
 <code>dynamic_deps</code> (transitively, i.e. also the <code>dynamic_deps</code> of the
 current target's <code>dynamic_deps</code>) to decide which <code>cc_libraries</code> in
 the transitive <code>deps</code> should not be linked in because they are already provided
-by a different <code>cc_shared_library</code>.
+by a different shared library.
         """ + semantics.dynamic_deps_extra_docs,
     ),
     "_deps_analyzed_by_graph_structure_aspect": attr.label_list(
