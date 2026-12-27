@@ -416,7 +416,11 @@ def _gen_empty_def_file(actions, name):
     actions.write(trivial_def_file, "", False)
     return trivial_def_file
 
-def _get_windows_def_file_for_linking(actions, name, custom_def_file, generated_def_file, feature_configuration):
+# Deprecated, use get_named_windows_def_file_for_linking.
+def _get_windows_def_file_for_linking(ctx, custom_def_file, generated_def_file, feature_configuration):
+    return _get_named_windows_def_file_for_linking(ctx.actions, ctx.label.name, custom_def_file, generated_def_file, feature_configuration)
+
+def _get_named_windows_def_file_for_linking(actions, name, custom_def_file, generated_def_file, feature_configuration):
     # 1. If a custom DEF file is specified in win_def_file attribute, use it.
     # 2. If a generated DEF file is available and should be used, use it.
     # 3. Otherwise, we use an empty DEF file to ensure the import library will be generated.
@@ -432,7 +436,11 @@ def _should_generate_def_file(feature_configuration):
     no_windows_export_all_symbols_enabled = feature_configuration.is_enabled(feature_names.NO_WINDOWS_EXPORT_ALL_SYMBOLS)
     return windows_export_all_symbols_enabled and (not no_windows_export_all_symbols_enabled)
 
-def _generate_def_file(actions, name, def_parser, object_files, dll_name, cc_toolchain, feature_configuration):
+# Deprecated, use generate_named_def_file.
+def _generate_def_file(ctx, def_parser, object_files, dll_name, cc_toolchain, feature_configuration):
+    return _generate_named_def_file(ctx.actions, ctx.label.name, def_parser, object_files, dll_name, cc_toolchain, feature_configuration)
+
+def _generate_named_def_file(actions, name, def_parser, object_files, dll_name, cc_toolchain, feature_configuration):
     use_toolchain_action = cc_common.action_is_enabled(
         feature_configuration = feature_configuration,
         action_name = ACTION_NAMES.generate_def_file,
@@ -1271,7 +1279,9 @@ cc_helper = struct(
     system_include_dirs = _include_dirs,  # TODO: Remove uses of old name
     stringify_linker_input = _stringify_linker_input,
     generate_def_file = _generate_def_file,
+    generate_named_def_file = _generate_named_def_file,
     get_windows_def_file_for_linking = _get_windows_def_file_for_linking,
+    get_named_windows_def_file_for_linking = _get_named_windows_def_file_for_linking,
     check_file_extensions = _check_file_extensions,
     check_srcs_extensions = _check_srcs_extensions,
     libraries_from_linking_context = _libraries_from_linking_context,

@@ -140,7 +140,7 @@ def _cc_library_impl(ctx):
             dll_name_suffix = cc_helper.dll_hash_suffix(ctx, feature_configuration, ctx.fragments.cpp)
             generated_def_file = None
 
-            generated_def_file = cc_helper.generate_def_file(
+            generated_def_file = cc_helper.generate_named_def_file(
                 ctx.actions,
                 ctx.label.name,
                 ctx.file._def_parser,
@@ -152,7 +152,7 @@ def _cc_library_impl(ctx):
             if generated_def_file != None:
                 output_group_builder["def_file"] = depset([generated_def_file])
 
-            win_def_file = cc_helper.get_windows_def_file_for_linking(ctx.actions, ctx.label.name, ctx.file.win_def_file, generated_def_file, feature_configuration)
+            win_def_file = cc_helper.get_named_windows_def_file_for_linking(ctx.actions, ctx.label.name, ctx.file.win_def_file, generated_def_file, feature_configuration)
             link_variables["def_file_path"] = win_def_file.path
             additional_inputs.append(win_def_file)
 

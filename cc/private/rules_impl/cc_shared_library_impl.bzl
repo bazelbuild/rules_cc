@@ -814,7 +814,7 @@ def _link_shared_library(
                 category = artifact_category.DYNAMIC_LIBRARY,
                 output_name = label.name,
             ))
-        generated_def_file = cc_helper.generate_def_file(
+        generated_def_file = cc_helper.generate_named_def_file(
             ctx.actions,
             label.name,
             ctx.file._def_parser,
@@ -825,7 +825,7 @@ def _link_shared_library(
         )
         if generated_def_file != None:
             additional_output_groups["def_file"] = depset([generated_def_file])
-        def_file = cc_helper.get_windows_def_file_for_linking(
+        def_file = cc_helper.get_named_windows_def_file_for_linking(
             ctx.actions,
             label.name,
             win_def_file,

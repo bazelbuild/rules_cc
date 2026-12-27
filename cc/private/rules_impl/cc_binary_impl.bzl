@@ -576,7 +576,7 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
                             if library.objects != None:
                                 object_files.extend(library.objects)
 
-            generated_def_file = cc_helper.generate_def_file(
+            generated_def_file = cc_helper.generate_named_def_file(
                 ctx.actions,
                 ctx.label.name,
                 ctx.file._def_parser,
@@ -586,7 +586,7 @@ def cc_binary_impl(ctx, additional_linkopts, force_linkstatic = False):
                 feature_configuration,
             )
             custom_win_def_file = ctx.file.win_def_file
-            win_def_file = cc_helper.get_windows_def_file_for_linking(ctx.actions, ctx.label.name, custom_win_def_file, generated_def_file, feature_configuration)
+            win_def_file = cc_helper.get_named_windows_def_file_for_linking(ctx.actions, ctx.label.name, custom_win_def_file, generated_def_file, feature_configuration)
             link_variables["def_file_path"] = win_def_file.path
             additional_linker_inputs.append(win_def_file)
 
