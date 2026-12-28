@@ -169,8 +169,12 @@ useful to list that feature here to ensure they aren't enabled at the same time.
             providers = [FeatureInfo],
             doc = """A declaration that this feature overrides a known feature.
 
-In the example below, if you missed the "overrides" attribute, it would complain
-that the feature "opt" was defined twice.
+The features under `//cc/toolchains/features` only declare a name. Overriding one is
+how a toolchain defines the feature of that name, so that it can be enabled. Set this
+in place of `feature_name`; the name is taken from the overridden feature.
+
+In the example below, if you used `feature_name = "opt"` in place of `overrides`, it
+would complain that the feature `opt` was defined twice.
 
 Example:
 ```
@@ -178,7 +182,6 @@ load("//cc/toolchains:feature.bzl", "cc_feature")
 
 cc_feature(
     name = "opt",
-    feature_name = "opt",
     args = [":size_optimized"],
     overrides = "//cc/toolchains/features:opt",
 )
