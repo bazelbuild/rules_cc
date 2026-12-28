@@ -13,6 +13,7 @@
 # limitations under the License.
 """Compilation helper for C++ rules."""
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load(
     "//cc/common:cc_helper_internal.bzl",
@@ -373,7 +374,8 @@ def _create_module_map_action(
         compiled_module,
         module_map_home_is_cwd,
         generate_submodules,
-        extern_dependencies):
+        extern_dependencies,
+        path_mapped):
     content = actions.args()
     content.set_param_file_format("multiline")
     segments_to_exec_path = module_map.file.path.count("/")
@@ -409,7 +411,10 @@ def _create_module_map_action(
     tree_artifacts += [h for h in public_textual_headers if h.is_directory]
     content.add_all(tree_artifacts, map_each = lambda x: None, allow_closure = True)
 
-    actions.write(module_map.file, content = content, is_executable = True, mnemonic = "CppModuleMap")
+    write_kwargs = {}
+    if path_mapped and bazel_features.rules.write_action_has_execution_requirements:
+        write_kwargs["execution_requirements"] = {"supports-path-mapping": ""}
+    actions.write(module_map.file, content = content, is_executable = True, mnemonic = "CppModuleMap", **write_kwargs)
 
 def _non_source_rel_path(hdr):
     # Derived File paths are normalized as `<root.path>/<rel_path>`; slicing
@@ -1359,6 +1364,9 @@ def _init_cc_compilation_context(
                 module_map_home_is_cwd = feature_configuration.is_enabled(feature_names.MODULE_MAP_HOME_CWD),
                 generate_submodules = feature_configuration.is_enabled(feature_names.GENERATE_SUBMODULES),
                 extern_dependencies = not feature_configuration.is_enabled(feature_names.MODULE_MAP_WITHOUT_EXTERN_MODULE),
+                # A module map names files by the paths that the compiles reading it see, so
+                # a toolchain must only enable this if it path maps all of those compiles.
+                path_mapped = feature_configuration.is_enabled(feature_names.MODULE_MAP_PATH_MAPPING),
             )
 
         if generates_pic_header_module:

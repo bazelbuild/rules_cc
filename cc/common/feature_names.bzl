@@ -43,6 +43,7 @@ feature_names = struct(
     LINK_AS_ARCHIVE = "link_as_archive",
     MEMPROF_OPTIMIZE = "memprof_optimize",
     MODULE_MAP_HOME_CWD = "module_map_home_cwd",
+    MODULE_MAP_PATH_MAPPING = "module_map_path_mapping",
     MODULE_MAP_WITHOUT_EXTERN_MODULE = "module_map_without_extern_module",
     MODULE_MAPS = "module_maps",
     NO_COPTS_TOKENIZATION = "no_copts_tokenization",
