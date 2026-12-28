@@ -176,6 +176,7 @@ def cc_toolchain(
         Label("//cc/toolchains/impl:darwin_x86_64"): "x86_64-apple-darwin",
         Label("//cc/toolchains/impl:linux_aarch64"): "aarch64-unknown-linux-gnu",
         Label("//cc/toolchains/impl:linux_x86_64"): "x86_64-unknown-linux-gnu",
+        Label("//cc/toolchains/impl:windows_aarch64"): "aarch64-pc-windows-msvc",
         Label("//cc/toolchains/impl:windows_x86_32"): "i686-pc-windows-msvc",
         Label("//cc/toolchains/impl:windows_x86_64"): "x86_64-pc-windows-msvc",
         "//conditions:default": "",

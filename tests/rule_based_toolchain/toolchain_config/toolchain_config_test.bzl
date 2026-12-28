@@ -364,6 +364,14 @@ def _rules_based_cc_toolchain_generated_config_has_same_values_test(env, targets
         generated_config[CcToolchainConfigInfo],
     )
 
+def _default_target_system_name_windows_aarch64_test(env, targets):
+    if not bazel_features.cc.supports_starlarkified_toolchains:
+        return
+
+    env.expect.that_str(
+        targets.default_target_system_name_cc_toolchain[CcToolchainConfigInfo].target_system_name,
+    ).equals("aarch64-pc-windows-msvc")
+
 TARGETS = [
     "//tests/rule_based_toolchain/actions:c_compile",
     "//tests/rule_based_toolchain/actions:cpp_compile",
@@ -376,6 +384,7 @@ TARGETS = [
     ":tool_env_toolchain_config",
     ":tool_env_tool_map",
     ":c_compile_env_args",
+    ":default_target_system_name_cc_toolchain",
     ":empty_tool_map",
     ":implies_simple_feature",
     ":legacy_gcov",
@@ -408,4 +417,10 @@ TESTS = {
     "legacy_tools_produce_tool_paths_test": _legacy_tools_produce_tool_paths_test,
     "rules_based_cc_toolchain_returns_cc_toolchain_config_info_test": _rules_based_cc_toolchain_returns_cc_toolchain_config_info_test,
     "rules_based_cc_toolchain_generated_config_has_same_values_test": _rules_based_cc_toolchain_generated_config_has_same_values_test,
+    "default_target_system_name_windows_aarch64_test": struct(
+        impl = _default_target_system_name_windows_aarch64_test,
+        config_settings = {
+            "//command_line_option:platforms": [Label("//tests/rule_based_toolchain/toolchain_config:windows_aarch64")],
+        },
+    ),
 }

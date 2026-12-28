@@ -68,6 +68,14 @@ config_setting(
 )
 
 config_setting(
+    name = "windows_aarch64",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+config_setting(
     name = "windows_x86_32",
     constraint_values = [
         "@platforms//os:windows",
