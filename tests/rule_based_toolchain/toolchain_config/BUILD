@@ -269,6 +269,20 @@ cc_toolchain(
     tool_map = ":empty_tool_map",
 )
 
+platform(
+    name = "windows_aarch64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:windows",
+    ],
+)
+
+cc_toolchain(
+    name = "default_target_system_name_cc_toolchain",
+    tags = ["manual"],
+    tool_map = ":empty_tool_map",
+)
+
 alias(
     name = "rules_based_cc_toolchain_generated_config",
     actual = ":_rules_based_cc_toolchain_config",
