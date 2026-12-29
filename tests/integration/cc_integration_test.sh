@@ -2726,7 +2726,7 @@ EOF
   expect_log "registered"
 }
 
-function test_module_map_path_mapping_feature() {
+function test_cpp_compile_path_mapping_feature() {
   if is_windows; then
     return 0
   fi
@@ -2735,7 +2735,7 @@ function test_module_map_path_mapping_feature() {
   local -r clang="$(type -P clang)"
   local -r ar="$(type -P ar)"
 
-  # Module maps can only be path mapped where ctx.actions.write takes
+  # The feature does nothing where ctx.actions.write doesn't take
   # execution_requirements, so ask bazel_features as rules_cc does.
   cat >> MODULE.bazel <<'EOF'
 bazel_dep(name = "bazel_features", version = "1.55.0")
@@ -2748,28 +2748,19 @@ filegroup(
     name = "write_action_has_execution_requirements" if bazel_features.rules.write_action_has_execution_requirements else "unsupported",
 )
 EOF
-  bazel query //features:write_action_has_execution_requirements >& "$TEST_log" || return 0
+  local supported=1
+  bazel query //features:write_action_has_execution_requirements >& "$TEST_log" || supported=0
 
   mkdir -p toolchain gen lib app bad
   cat > toolchain/cc_toolchain_config.bzl <<EOF
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
-load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "action_config", "feature", "feature_set", "flag_group", "flag_set", "tool", "tool_path")
+load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "feature", "feature_set", "flag_group", "flag_set", "tool_path")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
 
 _LAYERING_CHECK_ACTIONS = [ACTION_NAMES.c_compile, ACTION_NAMES.cpp_compile]
 
-_COMPILE_ACTIONS = [
-    ACTION_NAMES.c_compile,
-    ACTION_NAMES.cpp_compile,
-    ACTION_NAMES.assemble,
-    ACTION_NAMES.preprocess_assemble,
-    ACTION_NAMES.objc_compile,
-    ACTION_NAMES.objcpp_compile,
-]
-
 def _impl(ctx):
-    execution_requirements = ["supports-path-mapping"] if ctx.attr.path_mapped else []
     return cc_common.create_cc_toolchain_config_info(
         ctx = ctx,
         toolchain_identifier = ctx.label.name,
@@ -2784,15 +2775,7 @@ def _impl(ctx):
             tool_path(name = "ar", path = "$ar"),
             tool_path(name = "gcc", path = "$clang"),
         ],
-        action_configs = [
-            action_config(
-                action_name = action_name,
-                enabled = True,
-                tools = [tool(path = "$clang", execution_requirements = execution_requirements)],
-            )
-            for action_name in _COMPILE_ACTIONS
-        ],
-        features = ([feature(name = "module_map_path_mapping", enabled = True)] if ctx.attr.path_mapped else []) + [
+        features = ([feature(name = "cpp_compile_path_mapping", enabled = True)] if ctx.attr.path_mapped else []) + [
             feature(name = "module_maps", enabled = True),
             feature(
                 name = "use_module_maps",
@@ -2893,7 +2876,10 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 cc_library(
     name = "app",
-    srcs = ["app.cc"],
+    srcs = [
+        "app.cc",
+        "c_app.c",
+    ],
     visibility = ["//visibility:public"],
     deps = ["//lib"],
 )
@@ -2902,6 +2888,7 @@ EOF
 #include "gen/generated.h"
 int app() { return value(); }
 EOF
+  cp app/app.cc app/c_app.c
   # //bad includes the header of //lib, which it only depends on through //app.
   cat > bad/BUILD <<'EOF'
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -2941,6 +2928,7 @@ EOF
     expect_log "does not depend on a module exporting"
   done
 
+  [[ "$supported" == 1 ]] || return 0
   # The path mapped toolchain ran last, so its module maps are the ones in both
   # output directories, and they are the same.
   for module_map in lib/lib.cppmap app/app.cppmap; do

@@ -13,7 +13,11 @@
 # limitations under the License.
 """Information describing C++ toolchain derived from CROSSTOOL file."""
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:paths.bzl", "paths")
+load("//cc:action_names.bzl", "ACTION_NAMES")
+load("//cc:cc_toolchain_config_lib.bzl", "action_config", "tool", "with_feature_set")
+load("//cc/common:feature_names.bzl", _feature_names = "feature_names")
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
 load(
     "//cc/private/toolchain_config:legacy_features.bzl",
@@ -21,6 +25,24 @@ load(
     "get_legacy_action_configs",
     "get_legacy_features",
 )
+
+# The actions that can read the module maps written by CppModuleMap.
+_MODULE_MAP_READING_ACTIONS = [
+    ACTION_NAMES.assemble,
+    ACTION_NAMES.c_compile,
+    ACTION_NAMES.clif_match,
+    ACTION_NAMES.cpp20_module_codegen,
+    ACTION_NAMES.cpp20_module_compile,
+    ACTION_NAMES.cpp_compile,
+    ACTION_NAMES.cpp_header_analysis,
+    ACTION_NAMES.cpp_header_parsing,
+    ACTION_NAMES.cpp_module_codegen,
+    ACTION_NAMES.cpp_module_compile,
+    ACTION_NAMES.cpp_module_deps_scanning,
+    ACTION_NAMES.objc_compile,
+    ACTION_NAMES.objcpp_compile,
+    ACTION_NAMES.preprocess_assemble,
+]
 
 def _init(**_kwargs):
     fail("CcToolchainConfigInfo can only be instantiated via cc_common.create_cc_toolchain_config_info()")
@@ -51,6 +73,37 @@ CcToolchainConfigInfo, _new_cc_toolchain_config_info = provider(
     ],
     init = _init,
 )
+
+def _add_path_mapped_tools(config):
+    """Makes a compile action support path mapping if cpp_compile_path_mapping is enabled.
+
+    Bazel only takes the execution requirements of a compile action from its tool, so this puts a
+    copy of each tool that requires the feature in front of it.
+    """
+    if config.action_name not in _MODULE_MAP_READING_ACTIONS:
+        return config
+    tools = []
+    for t in config.tools:
+        tools.append(tool(
+            path = t.path,
+            tool = t.tool,
+            with_features = [
+                with_feature_set(
+                    features = s.features + [_feature_names.CPP_COMPILE_PATH_MAPPING],
+                    not_features = s.not_features,
+                )
+                for s in t.with_features or [with_feature_set()]
+            ],
+            execution_requirements = t.execution_requirements + ["supports-path-mapping"],
+        ))
+        tools.append(t)
+    return action_config(
+        action_name = config.action_name,
+        enabled = config.enabled,
+        tools = tools,
+        flag_sets = config.flag_sets,
+        implies = config.implies,
+    )
 
 # buildifier: disable=function-docstring
 def create_cc_toolchain_config_info(
@@ -126,6 +179,11 @@ def create_cc_toolchain_config_info(
 
         features = legacy_features
         action_configs = legacy_action_configs
+
+    # Without this Bazel feature CppModuleMap can't be path mapped, so the compiles must not be either.
+    if (_feature_names.CPP_COMPILE_PATH_MAPPING in feature_names and
+        bazel_features.rules.write_action_has_execution_requirements):
+        action_configs = [_add_path_mapped_tools(config) for config in action_configs]
 
     default_features_and_action_configs = [
         feature.name
