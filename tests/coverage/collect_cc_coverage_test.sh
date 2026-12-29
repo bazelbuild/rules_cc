@@ -197,10 +197,10 @@ fi
 printf 'json-payload\n' > "${WORK_DIR}/expected.gcov.json.gz"
 diff -u "${WORK_DIR}/expected.gcov.json.gz" "${gcov_json_coverage}/test.cc.gcov.json.gz"
 
-# Without any .profraw or .gcda files (e.g. a test with no C++ code) there is
-# nothing to collect, and the script must succeed even though no gcov is
-# configured: COVERAGE_GCOV_PATH is unset here, as it is without a C++
-# toolchain.
+# Without any .profraw or .gcda files (e.g. a test that runs no instrumented C++
+# code) there is nothing to collect, and the script must succeed even though no
+# gcov is configured: COVERAGE_GCOV_PATH is unset here, as it is with a C++
+# toolchain that has no gcov.
 readonly EMPTY_COVERAGE_DIR="${WORK_DIR}/empty-coverage"
 mkdir -p "${EMPTY_COVERAGE_DIR}"
 : > "${WORK_DIR}/empty-manifest.txt"

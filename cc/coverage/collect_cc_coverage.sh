@@ -111,9 +111,10 @@ function gcov_coverage() {
 
   # Instrumented binaries write their .gcda files under $COVERAGE_DIR (see
   # GCOV_PREFIX in collect_coverage.sh). Without any there is nothing for gcov
-  # to process, so don't require gcov to exist: tests without C++ code (e.g.
-  # sh_test or py_test) can run without a C++ toolchain and thus without
-  # COVERAGE_GCOV_PATH.
+  # to process, so don't require gcov to exist. A test can get here without
+  # running instrumented C++ code, e.g. an sh_test or py_test with a cc_* target
+  # in deps or data, and COVERAGE_GCOV_PATH is unset if the C++ toolchain has no
+  # gcov.
   if [[ -z "$(find "${COVERAGE_DIR}" -name '*.gcda' -print -quit)" ]]; then
     return 0
   fi
