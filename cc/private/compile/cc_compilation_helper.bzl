@@ -13,6 +13,7 @@
 # limitations under the License.
 """Compilation helper for C++ rules."""
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load(
     "//cc/common:cc_helper_internal.bzl",
@@ -373,7 +374,8 @@ def _create_module_map_action(
         compiled_module,
         module_map_home_is_cwd,
         generate_submodules,
-        extern_dependencies):
+        extern_dependencies,
+        execution_requirements):
     content = actions.args()
     content.set_param_file_format("multiline")
     segments_to_exec_path = module_map.file.path.count("/")
@@ -409,7 +411,10 @@ def _create_module_map_action(
     tree_artifacts += [h for h in public_textual_headers if h.is_directory]
     content.add_all(tree_artifacts, map_each = lambda x: None, allow_closure = True)
 
-    actions.write(module_map.file, content = content, is_executable = True, mnemonic = "CppModuleMap")
+    write_kwargs = {}
+    if execution_requirements:
+        write_kwargs["execution_requirements"] = execution_requirements
+    actions.write(module_map.file, content = content, is_executable = True, mnemonic = "CppModuleMap", **write_kwargs)
 
 def _non_source_rel_path(hdr):
     # Derived File paths are normalized as `<root.path>/<rel_path>`; slicing
@@ -1359,6 +1364,8 @@ def _init_cc_compilation_context(
                 module_map_home_is_cwd = feature_configuration.is_enabled(feature_names.MODULE_MAP_HOME_CWD),
                 generate_submodules = feature_configuration.is_enabled(feature_names.GENERATE_SUBMODULES),
                 extern_dependencies = not feature_configuration.is_enabled(feature_names.MODULE_MAP_WITHOUT_EXTERN_MODULE),
+                # A module map names files by the paths that the compiles reading it see.
+                execution_requirements = get_path_mapping_requirements(feature_configuration),
             )
 
         if generates_pic_header_module:
@@ -1477,6 +1484,16 @@ def dotd_files_enabled(language, cpp_configuration, feature_configuration):
 # buildifier: disable=function-docstring
 def serialized_diagnostics_file_enabled(feature_configuration):
     return feature_configuration.is_enabled(feature_names.SERIALIZED_DIAGNOSTICS_FILE)
+
+def get_path_mapping_requirements(feature_configuration):
+    """Returns the execution requirements that cpp_compile_path_mapping adds to non-compile actions.
+
+    create_cc_toolchain_config_info adds them to the compiles under the same conditions.
+    """
+    if (feature_configuration.is_enabled(feature_names.CPP_COMPILE_PATH_MAPPING) and
+        bazel_features.rules.write_action_has_execution_requirements):
+        return {"supports-path-mapping": ""}
+    return {}
 
 cc_compilation_helper = struct(
     init_cc_compilation_context = _init_cc_compilation_context,

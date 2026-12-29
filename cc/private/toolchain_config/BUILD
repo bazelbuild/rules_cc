@@ -46,7 +46,11 @@ bzl_library(
     srcs = ["cc_toolchain_config_info.bzl"],
     deps = [
         ":legacy_features",
+        "//cc:action_names",
+        "//cc:cc_toolchain_config_lib",
+        "//cc/common:feature_names",
         "//cc/private:cc_internal",
+        "@bazel_features//:features",
         "@bazel_skylib//lib:paths",
     ],
 )

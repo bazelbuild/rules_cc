@@ -54,6 +54,7 @@ bzl_library(
         "//cc/common:semantics",
         "//cc/private:cc_info",
         "//cc/private:cc_internal",
+        "@bazel_features//:features",
         "@bazel_skylib//lib:paths",
     ],
 )

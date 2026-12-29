@@ -9,6 +9,7 @@ feature_names = struct(
     COVERAGE = "coverage",
     COVERAGE_ENABLED = "coverage_enabled",
     COVERAGE_INSTRUMENTED = "coverage_instrumented",
+    CPP_COMPILE_PATH_MAPPING = "cpp_compile_path_mapping",
     CPP_LINK_PATH_MAPPING = "cpp_link_path_mapping",
     CPP_MODULES = "cpp_modules",
     CS_FDO_INSTRUMENT = "cs_fdo_instrument",

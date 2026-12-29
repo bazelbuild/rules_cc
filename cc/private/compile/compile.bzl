@@ -41,7 +41,7 @@ load(
     "get_module_map_name",
 )
 load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
-load("//cc/private/compile:cc_compilation_helper.bzl", "cc_compilation_helper", "dotd_files_enabled", "serialized_diagnostics_file_enabled", "use_dotd_file")
+load("//cc/private/compile:cc_compilation_helper.bzl", "cc_compilation_helper", "dotd_files_enabled", "get_path_mapping_requirements", "serialized_diagnostics_file_enabled", "use_dotd_file")
 load("//cc/private/compile:cc_compilation_outputs.bzl", "create_compilation_outputs_internal")
 load("//cc/private/compile:compile_action_templates.bzl", "create_compile_action_templates")
 load(
@@ -607,6 +607,7 @@ def _create_aggregate_ddi_action(
         *,
         actions,
         cc_toolchain,
+        feature_configuration,
         ddi_files,
         direct_module_files,
         transitive_modules_info_files,
@@ -628,6 +629,7 @@ def _create_aggregate_ddi_action(
         arguments = [args],
         mnemonic = "CppAggregateDdi",
         progress_message = "Generating C++20 modules info %{output}",
+        execution_requirements = get_path_mapping_requirements(feature_configuration),
         toolchain = None,
     )
 
@@ -635,6 +637,7 @@ def _create_gen_modmap_action(
         *,
         actions,
         cc_toolchain,
+        feature_configuration,
         ddi_file,
         modules_info_file,
         modmap_file,
@@ -654,7 +657,7 @@ def _create_gen_modmap_action(
         arguments = [args],
         mnemonic = "CppGenModmap",
         progress_message = "Generating C++20 modules modmap %{output}",
-        execution_requirements = {"internal-inline-outputs": modmap_input_file.path},
+        execution_requirements = {"internal-inline-outputs": modmap_input_file.path} | get_path_mapping_requirements(feature_configuration),
         toolchain = None,
     )
 
@@ -786,6 +789,7 @@ def _create_cc_compile_actions_with_cpp20_module_helper(
     _create_aggregate_ddi_action(
         actions = actions,
         cc_toolchain = cc_toolchain,
+        feature_configuration = feature_configuration,
         ddi_files = source_to_ddi_file_map.values(),
         direct_module_files = direct_module_files,
         transitive_modules_info_files = cc_compilation_context._pic_modules_info_files if use_pic else cc_compilation_context._modules_info_files,
@@ -836,6 +840,7 @@ def _create_cc_compile_actions_with_cpp20_module_helper(
         _create_gen_modmap_action(
             actions = actions,
             cc_toolchain = cc_toolchain,
+            feature_configuration = feature_configuration,
             ddi_file = source_to_ddi_file_map[source_artifact],
             modules_info_file = modules_info_file,
             modmap_file = modmap_file,
@@ -991,6 +996,7 @@ def _create_cc_compile_actions_with_cpp20_module_helper(
             _create_gen_modmap_action(
                 actions = actions,
                 cc_toolchain = cc_toolchain,
+                feature_configuration = feature_configuration,
                 ddi_file = ddi_file,
                 modules_info_file = modules_info_file,
                 modmap_file = modmap_file,
