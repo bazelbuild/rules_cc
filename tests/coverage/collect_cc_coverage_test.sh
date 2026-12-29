@@ -196,3 +196,24 @@ if [[ -e "${gcov_cwd}/test.cc.gcov.json.gz" ]]; then
 fi
 printf 'json-payload\n' > "${WORK_DIR}/expected.gcov.json.gz"
 diff -u "${WORK_DIR}/expected.gcov.json.gz" "${gcov_json_coverage}/test.cc.gcov.json.gz"
+
+# Without any .profraw or .gcda files (e.g. a test that runs no instrumented C++
+# code) there is nothing to collect, and the script must succeed even though no
+# gcov is configured: COVERAGE_GCOV_PATH is unset here, as it is with a C++
+# toolchain that has no gcov.
+readonly EMPTY_COVERAGE_DIR="${WORK_DIR}/empty-coverage"
+mkdir -p "${EMPTY_COVERAGE_DIR}"
+: > "${WORK_DIR}/empty-manifest.txt"
+
+env -u COVERAGE_GCOV_PATH \
+COVERAGE_DIR="${EMPTY_COVERAGE_DIR}" \
+COVERAGE_MANIFEST="${WORK_DIR}/empty-manifest.txt" \
+BAZEL_CC_COVERAGE_TOOL=GCOV \
+GENERATE_LLVM_LCOV=1 \
+  bash "${SCRIPT}"
+
+if [[ -n "$(ls -A "${EMPTY_COVERAGE_DIR}")" ]]; then
+  echo "Expected no coverage output, found:" >&2
+  ls -A "${EMPTY_COVERAGE_DIR}" >&2
+  exit 1
+fi
