@@ -29,11 +29,11 @@ load(":cc_toolchain_provider_helper.bzl", "get_cc_toolchain_provider")
 ToolchainInfo = platform_common.ToolchainInfo
 TemplateVariableInfo = platform_common.TemplateVariableInfo
 
-LEGACY_ACTION_SET_DEPS = [
+LEGACY_ACTION_SET_DEPS = depset([
     action
     for actions in LEGACY_FILE_GROUPS.values()
     for action in actions
-]
+]).to_list()
 
 def _files(ctx, attr_name):
     attr = getattr(ctx.attr, attr_name, None)
@@ -101,6 +101,7 @@ def _attributes(ctx):
             "ar_files": _files(ctx, "ar_files"),
             "dwp_files": _files(ctx, "dwp_files"),
             "compiler_files": _files(ctx, "compiler_files"),
+            "compiler_files_without_includes": _files(ctx, "compiler_files_without_includes"),
             "strip_files": _files(ctx, "strip_files"),
             "objcopy_files": _files(ctx, "objcopy_files"),
             "coverage_files": _files(ctx, "coverage_files") or all_files,
@@ -124,10 +125,11 @@ def _attributes(ctx):
                 legacy_action_set_lookup[action]
                 for action in actions
             ]
+            files = toolchain_config_info.mandatory_files if group == "compiler_files_without_includes" else toolchain_config_info.files
             legacy_file_groups[group] = depset(transitive = [
-                toolchain_config_info.files[action]
+                files[action]
                 for action in collect_action_types(action_targets).to_list()
-                if action in toolchain_config_info.files
+                if action in files
             ])
 
         all_files = depset(transitive = legacy_file_groups.values())
@@ -159,7 +161,6 @@ def _attributes(ctx):
             _files(ctx, latebound_libc),
         ),
         cc_toolchain_label = ctx.label,
-        compiler_files_without_includes = _files(ctx, "compiler_files_without_includes"),
         libc = _files(ctx, latebound_libc),
         libc_top_label = _label(ctx, latebound_libc),
         if_so_builder = ctx.file._interface_library_builder,

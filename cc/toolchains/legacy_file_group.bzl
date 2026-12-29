@@ -16,6 +16,16 @@
 # Taken from https://bazel.build/docs/cc-toolchain-config-reference#actions
 # TODO: This is best-effort. Update this with the correct file groups once we
 #  work out what actions correspond to what file groups.
+_COMPILER_ACTIONS = [
+    Label("//cc/toolchains/actions:cc_flags_make_variable"),
+    Label("//cc/toolchains/actions:c_compile"),
+    Label("//cc/toolchains/actions:cpp_compile"),
+    Label("//cc/toolchains/actions:cpp_header_parsing"),
+    Label("//cc/toolchains/actions:cpp20_module_compile"),
+    Label("//cc/toolchains/actions:cpp20_module_codegen"),
+    Label("//cc/toolchains/actions:cpp_module_deps_scanning"),
+]
+
 LEGACY_FILE_GROUPS = {
     "ar_files": [
         Label("//cc/toolchains/actions:ar_actions"),
@@ -23,15 +33,8 @@ LEGACY_FILE_GROUPS = {
     "as_files": [
         Label("//cc/toolchains/actions:assembly_actions"),
     ],
-    "compiler_files": [
-        Label("//cc/toolchains/actions:cc_flags_make_variable"),
-        Label("//cc/toolchains/actions:c_compile"),
-        Label("//cc/toolchains/actions:cpp_compile"),
-        Label("//cc/toolchains/actions:cpp_header_parsing"),
-        Label("//cc/toolchains/actions:cpp20_module_compile"),
-        Label("//cc/toolchains/actions:cpp20_module_codegen"),
-        Label("//cc/toolchains/actions:cpp_module_deps_scanning"),
-    ],
+    "compiler_files": _COMPILER_ACTIONS,
+    "compiler_files_without_includes": _COMPILER_ACTIONS,
     "coverage_files": [
         Label("//cc/toolchains/actions:gcov"),
         Label("//cc/toolchains/actions:llvm_cov"),

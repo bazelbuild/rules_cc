@@ -36,7 +36,8 @@ visibility([
 ])
 
 def _cc_legacy_file_group_impl(ctx):
-    files = ctx.attr.config[ToolchainConfigInfo].files
+    config = ctx.attr.config[ToolchainConfigInfo]
+    files = config.mandatory_files if ctx.attr.without_scanned_hdrs else config.files
 
     return [DefaultInfo(files = depset(transitive = [
         files[action]
@@ -48,6 +49,7 @@ cc_legacy_file_group = rule(
     implementation = _cc_legacy_file_group_impl,
     attrs = {
         "actions": attr.label_list(providers = [ActionTypeSetInfo], mandatory = True),
+        "without_scanned_hdrs": attr.bool(),
         "config": attr.label(providers = [ToolchainConfigInfo], mandatory = True),
     },
 )

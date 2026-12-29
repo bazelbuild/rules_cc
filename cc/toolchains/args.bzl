@@ -85,6 +85,10 @@ def _cc_args_impl(ctx):
     else:
         files = collect_files(ctx.attr.data)
 
+    mandatory_files = files
+    if ctx.attr.scanned_hdrs:
+        files = collect_files(ctx.attr.scanned_hdrs, transitive = [mandatory_files])
+
     requires = collect_provider(ctx.attr.requires_any_of, FeatureConstraintInfo)
 
     env = EnvInfo(
@@ -106,6 +110,7 @@ def _cc_args_impl(ctx):
         nested = nested,
         env = env,
         files = files,
+        mandatory_files = mandatory_files,
         allowlist_include_directories = depset(
             direct = [d[DirectoryInfo] for d in ctx.attr.allowlist_include_directories],
         ),
@@ -137,6 +142,7 @@ _cc_args = rule(
         "allowlist_absolute_include_directories": attr.string_list(
             doc = """See documentation for cc_args macro wrapper.""",
         ),
+        "scanned_hdrs": attr.label_list(allow_files = True, doc = "Headers eligible for include scanning."),
         "allowlist_include_directories": attr.label_list(
             providers = [DirectoryInfo],
             doc = """See documentation for cc_args macro wrapper.""",
@@ -173,6 +179,7 @@ def cc_args(
         allowlist_absolute_include_directories = None,
         args = None,
         data = None,
+        scanned_hdrs = None,
         env = None,
         format = {},
         iterate_over = None,
@@ -289,6 +296,9 @@ def cc_args(
             rather than redistributing the SDK.
         args: (List[str]) The command-line arguments that are applied by using this rule. This is
             mutually exclusive with [nested](#cc_args-nested).
+        scanned_hdrs: (List[Label]) Toolchain headers that Bazel may prune during include scanning.
+            Use allowlist_include_directories for implicit system include paths.
+            Headers also listed in data remain mandatory.
         data: (List[Label]) A list of runtime data dependencies that are required for these
             arguments to work as intended.
         env: (Dict[str, str]) Environment variables that should be set when the tool is invoked.
@@ -335,6 +345,7 @@ def cc_args(
         allowlist_absolute_include_directories = allowlist_absolute_include_directories,
         args = args,
         data = data,
+        scanned_hdrs = scanned_hdrs,
         env = env,
         # We flip the key/value pairs in the dictionary here because Bazel doesn't have a
         # string-keyed label dict attribute type.
