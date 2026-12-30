@@ -131,14 +131,14 @@ def _check_cc_shared_library_tags(_ctx):
 def _cpp_modules_tools():
     return {
         "_aggregate_ddi": attr.label(
-            executable = True,
+            allow_files = True,
             cfg = "exec",
-            default = "@" + _get_repo() + "//tools/cpp:aggregate-ddi",
+            default = Label("//cc/private/modules_tools:aggregate-ddi-tool"),
         ),
         "_generate_modmap": attr.label(
-            executable = True,
+            allow_files = True,
             cfg = "exec",
-            default = "@" + _get_repo() + "//tools/cpp:generate-modmap",
+            default = Label("//cc/private/modules_tools:generate-modmap-tool"),
         ),
     }
 
