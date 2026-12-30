@@ -253,6 +253,67 @@ def _test_same_module_interfaces_twice_impl(env, target):
         matching.contains(expected_error),
     )
 
+def _test_cpp_modules_save_temps(name, **kwargs):
+    util.empty_file(name + "/foo.cppm")
+    util.empty_file(name + "/bar.cc")
+    util.helper_target(
+        cc_library,
+        name = name + "_lib",
+        srcs = [
+            name + "/foo.cppm",
+            name + "/bar.cc",
+        ],
+    )
+    cc_analysis_test(
+        name = name,
+        target = name + "_lib",
+        impl = _test_cpp_modules_save_temps_impl,
+        test_features = ["cpp_modules"],
+        with_action_configs = [
+            ACTION_NAMES.cpp_module_deps_scanning,
+            ACTION_NAMES.cpp20_module_compile,
+        ],
+        config_settings = {
+            "//command_line_option:experimental_cpp_modules": True,
+            "//command_line_option:save_temps": True,
+        },
+        **kwargs
+    )
+
+def _test_cpp_modules_save_temps_impl(env, target):
+    temps = target[OutputGroupInfo].temp_files_INTERNAL_.to_list()
+    env.expect.that_collection(temps).transform(
+        desc = "temp basenames",
+        map_each = lambda f: f.basename,
+    ).contains_exactly([
+        "foo.ii",
+        "foo.s",
+        "bar.ii",
+        "bar.s",
+    ])
+
+    temp_actions = [
+        a
+        for a in target.actions
+        if a.mnemonic == "CppCompile" and any([o in temps for o in a.outputs.to_list()])
+    ]
+    env.expect.that_int(len(temp_actions)).equals(4)
+    for action in temp_actions:
+        inputs = action.inputs.to_list()
+        modmaps = [f for f in inputs if f.basename.endswith(".modmap")]
+        env.expect.that_int(len(modmaps)).equals(1)
+        env.expect.that_collection(inputs).contains_predicate(
+            matching.file_basename_equals(modmaps[0].basename + ".input"),
+        )
+        env.expect.that_collection(action.argv).contains("@" + modmaps[0].path)
+        env.expect.that_collection(action.argv).not_contains_predicate(
+            matching.str_startswith("-fmodule-output="),
+        )
+        env.expect.that_collection(action.outputs.to_list()).transform(
+            desc = "output extensions",
+            map_each = lambda f: f.extension,
+        ).contains_none_of(["pcm", "ifc"])
+
 def cpp_modules_tests(name, **kwargs):
     tests = []
     if bazel_features.cc.cc_common_is_in_rules_cc:
@@ -266,6 +327,7 @@ def cpp_modules_tests(name, **kwargs):
             _test_same_module_interfaces_file_in_cc_library_twice,
             _test_same_module_interfaces_file_in_cc_binary_twice,
             _test_same_module_interfaces_file_in_cc_test_twice,
+            _test_cpp_modules_save_temps,
         ])
 
     test_suite(

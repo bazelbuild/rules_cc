@@ -368,7 +368,10 @@ cc_variable(
 
 cc_variable(
     name = "output_assembly_file",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
+    ],
     type = types.option(types.file),
 )
 
@@ -464,7 +467,10 @@ cc_variable(
 
 cc_variable(
     name = "output_preprocess_file",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
+    ],
     type = types.option(types.file),
 )
 

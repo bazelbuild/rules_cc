@@ -1698,6 +1698,9 @@ def _create_compile_source_action(
         use_pic = use_pic,
         action_name = action_name,
         enable_dotd_files = enable_dotd_files,
+        module_files = module_files,
+        modmap_file = modmap_file,
+        modmap_input_file = modmap_input_file,
         progress_message_prefix = progress_message_prefix,
     )
 
@@ -1801,7 +1804,10 @@ def _create_temps_action(
         use_pic,
         action_name,
         enable_dotd_files,
-        progress_message_prefix):
+        progress_message_prefix,
+        module_files = depset(),
+        modmap_file = None,
+        modmap_input_file = None):
     if not cpp_configuration.save_temps():
         return []
 
@@ -1811,6 +1817,9 @@ def _create_temps_action(
     cpp_source = extension in extensions.CC_SOURCE
     objc_source = extension in extensions.OBJC_SOURCE
     objcpp_source = extension in extensions.OBJCPP_SOURCE
+    if action_name == ACTION_NAMES.cpp20_module_compile:
+        c_source = False
+        cpp_source = True
     if not c_source and not cpp_source and not objc_source and not objcpp_source:
         return []
 
@@ -1882,6 +1891,12 @@ def _create_temps_action(
         feature_configuration = feature_configuration,
         configuration = configuration,
     )
+    preprocess_additional_build_variables = {"output_preprocess_file": preprocess_object_file.path}
+    assembly_additional_build_variables = {"output_assembly_file": assembly_object_file.path}
+    if modmap_file:
+        preprocess_additional_build_variables["cpp_module_modmap_file"] = modmap_file
+        assembly_additional_build_variables["cpp_module_modmap_file"] = modmap_file
+
     preprocess_compile_variables = get_specific_compile_build_variables(
         source_file = source_artifact,
         output_file = preprocess_object_file,
@@ -1894,7 +1909,7 @@ def _create_temps_action(
         diagnostics_file = preprocess_diagnostics_file,
         use_pic = use_pic,
         fdo_build_variables = fdo_build_variables,
-        additional_build_variables = {"output_preprocess_file": preprocess_object_file.path},
+        additional_build_variables = preprocess_additional_build_variables,
     )
 
     assembly_compile_variables = get_specific_compile_build_variables(
@@ -1909,8 +1924,19 @@ def _create_temps_action(
         diagnostics_file = assembly_diagnostics_file,
         use_pic = use_pic,
         fdo_build_variables = fdo_build_variables,
-        additional_build_variables = {"output_assembly_file": assembly_object_file.path},
+        additional_build_variables = assembly_additional_build_variables,
     )
+
+    # Provide these args conditionally as they require a recent version of Bazel.
+    if modmap_file:
+        module_args = {
+            "module_files": module_files,
+            "modmap_file": modmap_file,
+            "modmap_input_file": modmap_input_file,
+        }
+    else:
+        module_args = {}
+
     _create_compile_action(
         action_construction_context = action_construction_context,
         cc_compilation_context = cc_compilation_context,
@@ -1932,6 +1958,7 @@ def _create_temps_action(
         needs_include_validation = _starlark_cc_semantics.needs_include_validation(language),
         toolchain_type = _starlark_cc_semantics.toolchain,
         progress_message_prefix = progress_message_prefix,
+        **module_args
     )
     _create_compile_action(
         action_construction_context = action_construction_context,
@@ -1954,6 +1981,7 @@ def _create_temps_action(
         needs_include_validation = _starlark_cc_semantics.needs_include_validation(language),
         toolchain_type = _starlark_cc_semantics.toolchain,
         progress_message_prefix = progress_message_prefix,
+        **module_args
     )
     return [preprocess_object_file, assembly_object_file]
 
