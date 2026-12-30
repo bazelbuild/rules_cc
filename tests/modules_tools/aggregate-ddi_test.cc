@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "tools/cpp/modules_tools/aggregate-ddi/aggregate-ddi.h"
+#include "cc/private/modules_tools/aggregate-ddi/aggregate-ddi.h"
 
 #include <gtest/gtest.h>
 

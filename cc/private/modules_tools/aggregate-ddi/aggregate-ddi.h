@@ -19,7 +19,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "common/common.h"
+#include "cc/private/modules_tools/common/common.h"
 
 void write_output(std::ostream &output, const Cpp20ModulesInfo &info);
 

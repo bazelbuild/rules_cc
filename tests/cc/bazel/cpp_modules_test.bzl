@@ -8,6 +8,7 @@ load("//cc:action_names.bzl", "ACTION_NAMES")
 load("//cc:cc_binary.bzl", "cc_binary")
 load("//cc:cc_library.bzl", "cc_library")
 load("//cc:cc_test.bzl", "cc_test")
+load("//cc/common:cc_common.bzl", "cc_common")
 load("//tests/cc/testutil:cc_analysis_test.bzl", "cc_analysis_test")
 
 def _setup_with_features_target(name, rule_fn, suffix):
@@ -253,6 +254,49 @@ def _test_same_module_interfaces_twice_impl(env, target):
         matching.contains(expected_error),
     )
 
+def _test_cpp_modules_zero_overhead_when_disabled(name, **kwargs):
+    cc_analysis_test(
+        name = name,
+        target = "//cc:current_cc_toolchain",
+        impl = _test_cpp_modules_zero_overhead_when_disabled_impl,
+        config_settings = {
+            "//command_line_option:experimental_cpp_modules": False,
+        },
+        **kwargs
+    )
+
+def _test_cpp_modules_zero_overhead_when_disabled_impl(env, target):
+    cc_toolchain = target[cc_common.CcToolchainInfo]
+    env.expect.that_bool(cc_toolchain._aggregate_ddi == None).equals(True)
+    env.expect.that_bool(cc_toolchain.generate_modmap == None).equals(True)
+
+def _test_cpp_modules_no_cycle_with_host_features(name, **kwargs):
+    _setup_with_features_target(name, cc_library, "_lib")
+    cc_analysis_test(
+        name = name,
+        target = name + "_lib",
+        impl = _test_cpp_modules_no_cycle_with_host_features_impl,
+        test_features = ["cpp_modules"],
+        with_action_configs = [
+            ACTION_NAMES.cpp_module_deps_scanning,
+            ACTION_NAMES.cpp20_module_compile,
+        ],
+        config_settings = {
+            "//command_line_option:experimental_cpp_modules": True,
+            "//command_line_option:host_features": ["cpp_modules"],
+            "//command_line_option:incompatible_exclude_starlark_flags_from_exec_config": True,
+        },
+        **kwargs
+    )
+
+def _test_cpp_modules_no_cycle_with_host_features_impl(env, target):
+    env.expect.that_target(target).action_named("CppAggregateDdi").argv().contains_at_least_predicates([
+        matching.contains("cc/private/modules_tools/aggregate-ddi"),
+    ])
+    env.expect.that_target(target).action_named("CppGenModmap").argv().contains_at_least_predicates([
+        matching.contains("cc/private/modules_tools/generate-modmap"),
+    ])
+
 def cpp_modules_tests(name, **kwargs):
     tests = []
     if bazel_features.cc.cc_common_is_in_rules_cc:
@@ -266,6 +310,8 @@ def cpp_modules_tests(name, **kwargs):
             _test_same_module_interfaces_file_in_cc_library_twice,
             _test_same_module_interfaces_file_in_cc_binary_twice,
             _test_same_module_interfaces_file_in_cc_test_twice,
+            _test_cpp_modules_zero_overhead_when_disabled,
+            _test_cpp_modules_no_cycle_with_host_features,
         ])
 
     test_suite(

@@ -19,7 +19,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "json.hpp"
+#include "cc/private/modules_tools/common/json.hpp"
 
 struct Cpp20ModulesInfo {
   std::unordered_map<std::string, std::string> modules;

@@ -15,7 +15,7 @@
 #include <fstream>
 #include <iostream>
 
-#include "tools/cpp/modules_tools/aggregate-ddi/aggregate-ddi.h"
+#include "cc/private/modules_tools/aggregate-ddi/aggregate-ddi.h"
 
 // Main function
 int main(int argc, char *argv[]) {

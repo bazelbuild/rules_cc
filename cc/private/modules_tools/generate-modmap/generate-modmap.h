@@ -18,7 +18,7 @@
 #include <iostream>
 #include <set>
 
-#include "common/common.h"
+#include "cc/private/modules_tools/common/common.h"
 
 struct ModmapItem {
   std::string name;

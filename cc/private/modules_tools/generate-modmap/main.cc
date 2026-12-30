@@ -14,7 +14,7 @@
 
 #include <fstream>
 
-#include "tools/cpp/modules_tools/generate-modmap/generate-modmap.h"
+#include "cc/private/modules_tools/generate-modmap/generate-modmap.h"
 
 int main(int argc, char *argv[]) {
   if (argc != 5) {

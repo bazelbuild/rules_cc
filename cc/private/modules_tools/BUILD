@@ -12,105 +12,114 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("//cc:cc_binary.bzl", "cc_binary")
+load("//cc:cc_library.bzl", "cc_library")
+load(":defs.bzl", "declare_modules_tools_routing")
 
-filegroup(
-    name = "srcs",
-    srcs = glob(
-        ["**"],
-    ),
-    visibility = ["//tools/cpp:__pkg__"],
-)
+package(default_visibility = ["//cc:__subpackages__"])
 
-config_setting(
-    name = "windows",
-    constraint_values = ["@platforms//os:windows"],
-)
+licenses(["notice"])
+
+_COPTS = select({
+    "//cc/compiler:msvc-cl": [
+        "/std:c++17",
+        "/EHsc",
+    ],
+    "//cc/compiler:clang-cl": [
+        "/std:c++17",
+        "/EHsc",
+    ],
+    "//conditions:default": [
+        "-std=c++17",
+        "-fexceptions",
+    ],
+})
+
+_FEATURES = [
+    "-cpp_modules",
+    "-no_exceptions",
+]
 
 cc_library(
     name = "common",
-    srcs = [
-        "common/common.cc",
-    ],
+    srcs = ["common/common.cc"],
     hdrs = [
         "common/common.h",
         "common/json.hpp",
     ],
-    includes = ["."],
+    copts = _COPTS,
+    features = _FEATURES,
+    visibility = [
+        "//cc/private/modules_tools:__pkg__",
+        "//tests/modules_tools:__pkg__",
+    ],
 )
 
 cc_library(
     name = "aggregate-ddi-lib",
     srcs = ["aggregate-ddi/aggregate-ddi.cc"],
     hdrs = ["aggregate-ddi/aggregate-ddi.h"],
+    copts = _COPTS,
+    features = _FEATURES,
+    visibility = [
+        "//cc/private/modules_tools:__pkg__",
+        "//tests/modules_tools:__pkg__",
+    ],
     deps = [":common"],
 )
 
 cc_binary(
     name = "aggregate-ddi",
     srcs = ["aggregate-ddi/main.cc"],
-    deps = [
-        ":aggregate-ddi-lib",
-    ],
+    copts = _COPTS,
+    features = _FEATURES,
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [":aggregate-ddi-lib"],
 )
 
 cc_library(
     name = "generate-modmap-lib",
     srcs = ["generate-modmap/generate-modmap.cc"],
     hdrs = ["generate-modmap/generate-modmap.h"],
+    copts = _COPTS,
+    features = _FEATURES,
+    visibility = [
+        "//cc/private/modules_tools:__pkg__",
+        "//tests/modules_tools:__pkg__",
+    ],
     deps = [":common"],
 )
 
 cc_binary(
     name = "generate-modmap",
     srcs = ["generate-modmap/main.cc"],
+    copts = _COPTS,
+    features = _FEATURES,
+    linkstatic = True,
+    visibility = ["//visibility:public"],
     deps = [":generate-modmap-lib"],
 )
 
+declare_modules_tools_routing(
+    name = "modules_tools_enabled",
+)
+
+bzl_library(
+    name = "defs",
+    srcs = ["defs.bzl"],
+    deps = ["@bazel_features//:features"],
+)
+
 filegroup(
-    name = "embedded_tools",
-    srcs = [
-        "BUILD.tools",
-        ":aggregate-ddi",
-        ":generate-modmap",
-    ],
-    visibility = ["//tools/cpp:__pkg__"],
+    name = "bzl_srcs",
+    srcs = glob(["*.bzl"]),
+    visibility = ["//cc/private:__pkg__"],
 )
 
-cc_test(
-    name = "generate-modmap_test",
-    srcs = ["generate-modmap/generate-modmap_test.cc"],
-    deps = [
-        ":generate-modmap-lib",
-        "@com_google_googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "aggregate-ddi_test",
-    srcs = ["aggregate-ddi/aggregate-ddi_test.cc"],
-    deps = [
-        ":aggregate-ddi-lib",
-        "@com_google_googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "common_test",
-    srcs = ["common/common_test.cc"],
-    deps = [
-        ":common",
-        "@com_google_googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "json_test",
-    srcs = ["common/json_test.cc"],
-    deps = [
-        ":common",
-        "@com_google_googletest//:gtest_main",
-    ],
+filegroup(
+    name = "srcs",
+    srcs = glob(["**"]),
+    visibility = ["//cc/private:__pkg__"],
 )

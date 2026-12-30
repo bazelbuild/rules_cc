@@ -25,6 +25,7 @@ filegroup(
     ]) + [
         "//cc/private/compile:bzl_srcs",
         "//cc/private/link:bzl_srcs",
+        "//cc/private/modules_tools:bzl_srcs",
         "//cc/private/rules_impl:bzl_srcs",
         "//cc/private/toolchain:bzl_srcs",
         "//cc/private/toolchain_config:bzl_srcs",
@@ -40,6 +41,7 @@ filegroup(
         "//cc/private/bazel7:BUILD",
         "//cc/private/compile:srcs",
         "//cc/private/link:srcs",
+        "//cc/private/modules_tools:srcs",
         "//cc/private/rules_impl:srcs",
         "//cc/private/toolchain:srcs",
         "//cc/private/toolchain_config:srcs",
