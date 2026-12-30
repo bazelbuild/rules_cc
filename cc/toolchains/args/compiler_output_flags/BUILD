@@ -21,14 +21,20 @@ cc_args_list(
 
 cc_args(
     name = "output_assembly_flags",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
+    ],
     args = ["-S"],
     requires_not_none = "//cc/toolchains/variables:output_assembly_file",
 )
 
 cc_args(
     name = "output_preprocess_flags",
-    actions = ["//cc/toolchains/actions:compile_actions"],
+    actions = [
+        "//cc/toolchains/actions:compile_actions",
+        "//cc/toolchains/actions:cpp20_module_compile",
+    ],
     args = ["-E"],
     requires_not_none = "//cc/toolchains/variables:output_preprocess_file",
 )

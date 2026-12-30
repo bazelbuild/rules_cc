@@ -28,6 +28,32 @@ load("//tests/cc/testutil/toolchains:features.bzl", "FEATURE_NAMES")
 _cpp_modules_feature = feature(
     name = FEATURE_NAMES.cpp_modules,
     enabled = False,
+    flag_sets = [
+        flag_set(
+            actions = [
+                ACTION_NAMES.cpp_compile,
+                ACTION_NAMES.cpp20_module_compile,
+                ACTION_NAMES.cpp20_module_codegen,
+            ],
+            flag_groups = [
+                flag_group(
+                    expand_if_available = "cpp_module_modmap_file",
+                    flags = ["@%{cpp_module_modmap_file}"],
+                ),
+            ],
+        ),
+        flag_set(
+            actions = [
+                ACTION_NAMES.cpp20_module_compile,
+            ],
+            flag_groups = [
+                flag_group(
+                    expand_if_available = "cpp_module_output_file",
+                    flags = ["-fmodule-output=%{cpp_module_output_file}"],
+                ),
+            ],
+        ),
+    ],
 )
 
 _no_copts_tokenization_feature = feature(name = FEATURE_NAMES.no_copts_tokenization)

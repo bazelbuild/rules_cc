@@ -2398,6 +2398,14 @@ EOF
   bazel clean || fail "Expected clean success"
   bazel build //:main --experimental_cpp_modules --repo_env=CC=clang --copt=-std=c++20 --disk_cache=disk &> $TEST_log || fail "Expected build C++20 Modules success with compiler 'clang'"
   expect_log "17 disk cache hit"
+
+  # Verify --save_temps works for both module interfaces and importers.
+  bazel build //:foo //:main --experimental_cpp_modules --repo_env=CC=clang --copt=-std=c++20 \
+      --save_temps --output_groups=temp_files_INTERNAL_ &> $TEST_log || fail "Expected --save_temps build success with compiler 'clang'"
+  for ext in ii s; do
+    compgen -G "bazel-bin/_objs/foo/foo*.$ext" >/dev/null || fail "Missing foo.$ext temp output"
+    compgen -G "bazel-bin/_objs/main/main*.$ext" >/dev/null || fail "Missing main.$ext temp output"
+  done
 }
 
 function test_cpp20_modules_with_gcc() {
@@ -2480,6 +2488,14 @@ EOF
   bazel clean || fail "Expected clean success"
   bazel build //:main --experimental_cpp_modules --repo_env=CC=gcc --copt=-std=c++20 --disk_cache=disk &> $TEST_log || fail "Expected build C++20 Modules success with compiler 'gcc'"
   expect_log "17 disk cache hit"
+
+  # Verify --save_temps works for both module interfaces and importers.
+  bazel build //:foo //:main --experimental_cpp_modules --repo_env=CC=gcc --copt=-std=c++20 \
+      --save_temps --output_groups=temp_files_INTERNAL_ &> $TEST_log || fail "Expected --save_temps build success with compiler 'gcc'"
+  for ext in ii s; do
+    compgen -G "bazel-bin/_objs/foo/foo*.$ext" >/dev/null || fail "Missing foo.$ext temp output"
+    compgen -G "bazel-bin/_objs/main/main*.$ext" >/dev/null || fail "Missing main.$ext temp output"
+  done
 }
 
 function test_external_repo_lto() {
