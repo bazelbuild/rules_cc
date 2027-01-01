@@ -101,8 +101,9 @@ def collect_solib_dirs(
         # there's no *one* RPATH setting that fits all targets involved in the sharing.
         potential_solib_parents = []
         rpath_roots = [solib_dir_path_string + "/"]
+        runfiles_roots = [None]
     else:
-        potential_solib_parents = _find_potential_solib_parents(output, dynamic_library_solib_symlink_output, workspace_name)
+        potential_solib_parents, runfiles_roots = _find_potential_solib_parents(output, dynamic_library_solib_symlink_output, workspace_name)
         rpath_roots = [exec_root + solib_dir_path_string + "/" for exec_root in potential_solib_parents]
 
     # include_solib_dir: bool, include_toolchain_libraries_solib_dir: bool
@@ -114,6 +115,8 @@ def collect_solib_dirs(
         solib_dir,
         toolchain_libraries_solib_dir,
         rpath_roots,
+        runfiles_roots,
+        workspace_name,
         # Outputs:
         library_search_directories,
         rpath_roots_for_explicit_so_deps,
@@ -156,6 +159,8 @@ def _collect_solib_dirs_from_libraries(
         solib_dir,
         toolchain_libraries_solib_dir,
         rpath_roots,
+        runfiles_roots,
+        workspace_name,
         # Outputs:
         library_search_directories,
         rpath_roots_for_explicit_so_deps):
@@ -169,6 +174,9 @@ def _collect_solib_dirs_from_libraries(
         solib_dir: (str) solib directory.
         toolchain_libraries_solib_dir: (str) Directory where toolchain stores language-runtime libraries (libstdc++, libc++ ...).
         rpath_roots: (list[str]) rpath roots (for example solib_dir)
+        runfiles_roots: (list[str|None]) For each of the rpath roots that is located in a runfiles
+            directory, the root of that runfiles directory.
+        workspace_name: (str) Workspace name.
         library_search_directories: (list[str]) Output collecting library search directories.
         rpath_roots_for_explicit_so_deps: (dict[str, None]) Output collecting rpaths.
 
@@ -244,9 +252,20 @@ def _collect_solib_dirs_from_libraries(
             #  When all dynamic deps are built in transitioned configurations, the default solib dir is
             #  not created. While resolving paths, the dynamic linker stops at the first directory that
             #  does not exist, even when followed by "../". We thus have to normalize the relative path.
-            for rpath_root in rpath_roots:
-                normalized_path_to_root = paths.normalize(rpath_root + dotdots + paths.relativize(lib_dir, common_parent))
-                rpath_roots_for_explicit_so_deps[normalized_path_to_root] = None
+            for rpath_root, runfiles_root in zip(rpath_roots, runfiles_roots):
+                if runfiles_root == None:
+                    normalized_path_to_root = paths.normalize(rpath_root + dotdots + paths.relativize(lib_dir, common_parent))
+                    rpath_roots_for_explicit_so_deps[normalized_path_to_root] = None
+                else:
+                    # In a runfiles directory the library is located at its runfiles path, which
+                    # differs from its exec path if it is part of an external repository or built
+                    # in a different configuration.
+                    short_lib_dir = paths.dirname(input_file.short_path)
+                    if short_lib_dir.startswith("../"):
+                        runfiles_lib_dir = short_lib_dir[len("../"):]
+                    else:
+                        runfiles_lib_dir = paths.join(workspace_name, short_lib_dir)
+                    rpath_roots_for_explicit_so_deps[runfiles_root + runfiles_lib_dir] = None
 
             # Unless running locally, libraries will be available under the root relative path, so we
             # should add that to the rpath as well.
@@ -288,6 +307,10 @@ def _collect_toolchain_runtime_library_search_directories(
 
 def _find_potential_solib_parents(output, dynamic_library_solib_symlink_output, workspace_name):
     solib_parents = []
+
+    # For each of the solib parents that is located in a runfiles directory, the root of that
+    # runfiles directory.
+    runfiles_roots = []
     outputs = [output]
     if dynamic_library_solib_symlink_output:
         outputs.append(dynamic_library_solib_symlink_output)
@@ -353,6 +376,7 @@ def _find_potential_solib_parents(output, dynamic_library_solib_symlink_output, 
 
         # Handles cases 1, 3, 4, 5, and 7.
         solib_parents.append("../" * (len(path.split("/")) - 1 - (2 if is_external and not uses_legacy_repository_layout else 0)))
+        runfiles_roots.append(None)
 
         # Handle cases 2 and 6.
         if is_external and not uses_legacy_repository_layout:
@@ -362,15 +386,17 @@ def _find_potential_solib_parents(output, dynamic_library_solib_symlink_output, 
             # Cases 2 and 6a
             solib_repository_name = workspace_name
 
-        solib_parents.append(output.basename + ".runfiles/" + solib_repository_name + "/")
+        runfiles_root = output.basename + ".runfiles/"
+        solib_parents.append(runfiles_root + solib_repository_name + "/")
+        runfiles_roots.append(runfiles_root)
         if is_external and uses_legacy_repository_layout:
             # Handles case 8a. The runfiles path is of the form ../some_repo/pkg/file and we need to
             # walk up some_repo/pkg and then down into main_repo.
-            solib_parents.append(
-                "../" * (len(output.short_path.split("/")) - 2) + workspace_name + "/",
-            )
+            runfiles_root = "../" * (len(output.short_path.split("/")) - 2)
+            solib_parents.append(runfiles_root + workspace_name + "/")
+            runfiles_roots.append(runfiles_root)
 
-    return solib_parents
+    return solib_parents, runfiles_roots
 
 def _find_toolchain_solib_parents(cc_toolchain, output, potential_solib_parents, toolchain_libraries_solib_dir, workspace_name):
     uses_legacy_repository_layout = not cc_toolchain._is_sibling_repository_layout
